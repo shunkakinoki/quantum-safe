@@ -10,6 +10,11 @@ Forge 1.7.1, solc 0.8.30, optimizer at 200 runs, default pipeline (`via_ir = fal
 | --- | --- | --- |
 | `mldsa65_verify` | 4,313,067 | One call to `MLDSA65Verifier.verify` |
 | `slhdsa128s_verify` | 913,565 | One call to `SlhDsaSha2_128sVerifier.verify` |
+| `signer_is_valid_signature_mldsa65` | 4,325,418 | One call to `PQSafeSigner.isValidSignature`, ML-DSA-65 key |
+| `safe_exec_mldsa65_owner` | 4,387,051 | Safe 1.5.0 `execTransaction` with one `PQSafeSigner` owner, ML-DSA-65 |
+| `safe_exec_slhdsa128s_owner` | 966,194 | The same with an SLH-DSA owner |
+| `safe_exec_2of2_owners` | 5,316,443 | The same with one owner of each scheme (2-of-2) |
+| `signer_deploy` | 440,343 | Deploying one `PQSafeSigner` with a 32-byte key |
 | `module_execute_mldsa65` | 4,421,118 | `PQSafeModule.execute` through a real Safe 1.5.0, one ML-DSA-65 signature (1-of-2) |
 | `module_execute_slhdsa128s` | 1,039,269 | The same with one SLH-DSA signature (1-of-2) |
 | `module_execute_2of2` | 5,256,237 | The same with one signature of each scheme (2-of-2) |

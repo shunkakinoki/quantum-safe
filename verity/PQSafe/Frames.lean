@@ -309,6 +309,38 @@ theorem fails_after_let (o : DenoteOracle) (fs : List Field) (s : DenoteState)
   | none => exact .inl rfl
   | some v => exact h v hv
 
+/-! ## Other endings
+
+The same two steps for any property of outcomes that every revert has. -/
+
+/-- A property of outcomes that holds of every revert. -/
+def HoldsOnRevert (Q : StmtOutcome → Prop) : Prop :=
+  Q .revert ∧ ∀ data, Q (.revertWithData data)
+
+theorem holds_after_quiet (Q : StmtOutcome → Prop) (hQ : HoldsOnRevert Q) (o : DenoteOracle)
+    (fs : List Field) (s : DenoteState) (keys : List String) (a b : List Stmt)
+    (ha : quietList keys a = true)
+    (hb : ∀ t, Quiet keys s t → Q (execStmtList o fs t b)) :
+    Q (execStmtList o fs s (a ++ b)) := by
+  rw [exec_append]
+  have hq := list_quiet o fs s a keys ha
+  cases he : execStmtList o fs s a with
+  | «continue» t => rw [he] at hq; exact hb t hq
+  | stop t => rw [he] at hq; exact hq.elim
+  | «return» v t => rw [he] at hq; exact hq.elim
+  | revert => exact hQ.1
+  | revertWithData data => exact hQ.2 data
+
+theorem holds_after_let (Q : StmtOutcome → Prop) (hQ : HoldsOnRevert Q) (o : DenoteOracle)
+    (fs : List Field) (s : DenoteState) (name : String) (e : Expr) (rest : List Stmt)
+    (h : ∀ v, evalExpr o fs s e = some v →
+      Q (execStmtList o fs { s with bindings := bindValue s.bindings name v } rest)) :
+    Q (execStmtList o fs s (.letVar name e :: rest)) := by
+  rw [exec_let_cons]
+  cases hv : evalExpr o fs s e with
+  | none => exact hQ.1
+  | some v => exact h v hv
+
 /-- A frame whose body reverted did not succeed. -/
 theorem finishFrame_of_fails (initial : Verity.ContractState) (out : StmtOutcome)
     (h : Fails out) (result : Transactions.FrameResult)

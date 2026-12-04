@@ -36,7 +36,10 @@ expected = {
     "PQSafe.execute_deadline",
     "PQSafe.execute_configured",
     "PQSafe.execute_needs_approval",
+    "PQSafe.isValidSignature_needs_approval",
+    "PQSafe.isValidSignatureLegacy_needs_approval",
     "pqsafe.covered",
+    "pqsigner.covered",
 }
 standard = {"propext", "Classical.choice", "Quot.sound"}
 seen = set()

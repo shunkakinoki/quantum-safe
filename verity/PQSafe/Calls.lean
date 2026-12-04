@@ -131,4 +131,35 @@ theorem fails_after_static (o : DenoteOracle) (fs : List Field) (s : DenoteState
   | revert => exact .inl rfl
   | revertWithData data => exact .inr ⟨data, rfl⟩
 
+/-- The same two steps for any property of outcomes that every revert has. -/
+theorem holds_after_codehash (Q : StmtOutcome → Prop) (hQ : HoldsOnRevert Q) (o : DenoteOracle)
+    (fs : List Field) (s : DenoteState) (mod : Compiler.ECM.ExternalCallModule) (result : String)
+    (args : List Expr) (rest : List Stmt) (hmod : mod.byteTransport = some (.extCodeHash result))
+    (h : ∀ t, t.byteCallAdversary = s.byteCallAdversary → Q (execStmtList o fs t rest)) :
+    Q (execStmtList o fs s (.ecm mod args :: rest)) := by
+  have hstep := codehash_step o fs s mod result args hmod
+  simp only [execStmtList]
+  cases he : execStmt o fs s (.ecm mod args) with
+  | «continue» t => rw [he] at hstep; exact h t hstep
+  | stop t => rw [he] at hstep; exact hstep.elim
+  | «return» v t => rw [he] at hstep; exact hstep.elim
+  | revert => exact hQ.1
+  | revertWithData data => exact hQ.2 data
+
+theorem holds_after_static (Q : StmtOutcome → Prop) (hQ : HoldsOnRevert Q) (o : DenoteOracle)
+    (fs : List Field) (s : DenoteState) (mod : Compiler.ECM.ExternalCallModule) (result : String)
+    (selector : Nat) (args : List Expr) (rest : List Stmt)
+    (hmod : mod.byteTransport = some (.staticBytesBool result selector))
+    (hnever : NeverApproves s.byteCallAdversary)
+    (h : ∀ t, lookupValue t.bindings result = 0 → Q (execStmtList o fs t rest)) :
+    Q (execStmtList o fs s (.ecm mod args :: rest)) := by
+  have hstep := static_step o fs s mod result selector args hmod hnever
+  simp only [execStmtList]
+  cases he : execStmt o fs s (.ecm mod args) with
+  | «continue» t => rw [he] at hstep; exact h t hstep
+  | stop t => rw [he] at hstep; exact hstep.elim
+  | «return» v t => rw [he] at hstep; exact hstep.elim
+  | revert => exact hQ.1
+  | revertWithData data => exact hQ.2 data
+
 end PQSafe

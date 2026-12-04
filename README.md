@@ -1,6 +1,11 @@
 # quantum-safe
 
-A Safe module that authorises transactions with post-quantum signatures. It is a k-of-n multisig: each Safe sets a list of signers and a threshold, and a signer of either scheme counts the same.
+Post-quantum signatures for a Safe, two ways:
+
+- **As Safe owners** (`PQSafeSigner`). One small contract per key, added to the Safe as an owner. The Safe's own threshold, owner list and nonce apply, and post-quantum owners can sit beside ECDSA owners. This is the pattern Safe uses for passkeys, and the more compatible of the two.
+- **As a module** (`PQSafeModule`). A separate k-of-n multisig beside the Safe's owners, with its own signer list, threshold and nonce.
+
+Either way a key of either scheme counts the same:
 
 | Scheme | Why you would use it |
 | --- | --- |
@@ -16,6 +21,7 @@ Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wall
 | Path | What it is |
 | --- | --- |
 | `contracts/` | Foundry project. |
+| `contracts/src/PQSafeSigner.sol` | One key as a Safe owner: an ERC-1271 `isValidSignature` in front of a verifier. |
 | `contracts/src/PQSafeModule.sol` | The Safe module: `configure`, `deconfigure` and `execute`. |
 | `contracts/src/IPQVerifier.sol` | The verifier interface. Each signer names its verifier, so schemes are pluggable. |
 | `contracts/src/verifiers/MLDSA65Verifier.sol` | ML-DSA-65 verifier written for this repo. |
@@ -25,9 +31,24 @@ Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wall
 | `cli/` | `pqsafe`, a Rust CLI: keygen, key expansion, signing, off-chain verification, test vectors. |
 | `cli/swift/`, `cli/src/enclave.rs` | Secure Enclave backend. **Draft: never compiled or run.** |
 | `tools/` | Generators for the Keccak library, the NTT constants and the noble test vectors. |
-| `verity/` | Lean 4 proofs about `PQSafeModule`, imported from the Solidity with [Verity](https://github.com/lfglabs-dev/verity). |
+| `verity/` | Lean 4 proofs about `PQSafeSigner` and `PQSafeModule`, imported from the Solidity with [Verity](https://github.com/lfglabs-dev/verity). |
 
 ## How it works
+
+### As Safe owners
+
+1. Deploy one `PQSafeSigner(verifier, publicKey)` per key.
+2. Add its address to the Safe as an owner, with `addOwnerWithThreshold` or at `setup`. Nothing else changes on the Safe: no module, no guard, no fallback handler.
+3. To sign a Safe transaction, the key signs the Safe's transaction hash. In the Safe's signature bytes it goes in as a contract signature: the signer's address, the offset of the signature, and a zero.
+4. The Safe calls the signer's `isValidSignature`, which asks the verifier.
+
+A Safe whose owners are all `PQSafeSigner` contracts has no ECDSA key left to break. `test_ASafeOwnedOnlyByPostQuantumKeys` runs one, 2-of-2 with one key of each scheme.
+
+Both ERC-1271 forms are implemented: `isValidSignature(bytes32, bytes)`, which Safe 1.5.0 calls, and `isValidSignature(bytes, bytes)`, which Safe 1.3.0 and 1.4.1 call. The tests run against Safe 1.5.0 only.
+
+To the Safe a signer is an ordinary owner address. The Safe web app cannot produce a post-quantum signature, though: it signs through a connected Ethereum wallet. Signing is done with `pqsafe`, and submitting through the Safe SDK or a direct `execTransaction`. Whether the Safe Transaction Service and the web app accept and display these signatures has not been tested.
+
+### As a module
 
 1. The Safe enables the module and calls `configure(signers, threshold)`. Each signer is a verifier address plus that verifier's public key bytes.
 2. Signers sign an EIP-712 digest of the call, the Safe's nonce in the module and a deadline.
@@ -79,10 +100,14 @@ Execution gas with solc 0.8.30, from `contracts/bench.sh`. Full results, CLI tim
 | --- | --- |
 | ML-DSA-65 verification | 4.31M |
 | SLH-DSA-SHA2-128s verification | 0.91M |
-| `execute` with one ML-DSA-65 signature, through a real Safe | 4.42M |
-| `execute` with one SLH-DSA signature | 1.04M |
-| `execute` with one signature of each scheme (2-of-2) | 5.26M |
-| `execute` with three ML-DSA-65 signatures (3-of-3) | 13.0M |
+| Safe `execTransaction`, one ML-DSA-65 owner | 4.39M |
+| Safe `execTransaction`, one SLH-DSA owner | 0.97M |
+| Safe `execTransaction`, one owner of each scheme (2-of-2) | 5.32M |
+| Module `execute` with one ML-DSA-65 signature | 4.42M |
+| Module `execute` with one SLH-DSA signature | 1.04M |
+| Module `execute` with one signature of each scheme (2-of-2) | 5.26M |
+| Module `execute` with three ML-DSA-65 signatures (3-of-3) | 13.0M |
+| Deploying a `PQSafeSigner` (once per key) | 0.44M |
 | Storing an expanded ML-DSA-65 key (once per key) | 5.63M |
 
 All of these fit under the 16.7M per-transaction cap of EIP-7825, and three ML-DSA-65 signatures are the most one `execute` can carry. The ML-DSA verifier favours clarity over gas. Keep `via_ir` off; it makes the verifier more expensive. Solar has not been measured yet: after `foundryup`, `./bench.sh` prints both compilers side by side.
@@ -105,19 +130,22 @@ Software key files are for development. The intended ML-DSA signer is the Secure
 - The Keccak permutation against the EVM's `KECCAK256` opcode (fuzzed), and SHAKE256 against Python's `hashlib`.
 - Both verifiers against signatures from RustCrypto and from `@noble/post-quantum`, including a hedged ML-DSA signature, plus fuzzed byte changes, malformed inputs and non-canonical hint encodings.
 - The Rust reference of the on-chain ML-DSA algorithm against RustCrypto signatures.
+- `PQSafeSigner` as an owner of the real Safe 1.5.0 contracts: one owner of each scheme, a post-quantum owner added beside an ECDSA owner, a Safe with post-quantum owners only, replay, both ERC-1271 forms, a changed verifier.
 - The module end to end against the real Safe 1.5.0 contracts: execution with either scheme, replay, deadlines, thresholds (1-of-2, 2-of-2, 2-of-3, 3-of-3), misplaced and missing signatures, replacing the signer set, removing the ECDSA owner, `DELEGATECALL`, deconfiguration, changed and delegated verifiers.
 
 ## What is proved
 
-`verity/` imports `PQSafeModule.sol` into Lean with [Verity](https://github.com/lfglabs-dev/verity) and proves three theorems about the imported model of `execute`. Each holds for every calldata and every storage.
+`verity/` imports both contracts into Lean with [Verity](https://github.com/lfglabs-dev/verity) and proves five theorems about the imported models. Each holds for every calldata and every storage.
 
 | Theorem | In words |
 | --- | --- |
-| `execute_deadline` | A successful `execute` ran at or before its deadline. |
-| `execute_configured` | A successful `execute` found a non-zero threshold stored for the Safe. |
-| `execute_needs_approval` | If no static call returns `true`, `execute` reverts. Nothing is executed unless some verifier says yes. |
+| `isValidSignature_needs_approval` | If no static call returns `true`, the signer reverts or answers `0xffffffff`. It never calls a signature valid unless its verifier does. |
+| `isValidSignatureLegacy_needs_approval` | The same for the form Safe 1.3.0 and 1.4.1 call. |
+| `execute_deadline` | A successful module `execute` ran at or before its deadline. |
+| `execute_configured` | A successful module `execute` found a non-zero threshold stored for the Safe. |
+| `execute_needs_approval` | If no static call returns `true`, the module's `execute` reverts. |
 
-That is part of the module, not all of it. It is not proved that `threshold` distinct signers approved, that the approving call went to the stored verifier with this digest, that the nonce prevents replay, or that only the Safe can set its signers; the two signature verifiers are not modelled at all. [verity/README.md](verity/README.md) lists what is proved, what is trusted and what is left.
+The signer has little else to it. The module has more that is not proved: that `threshold` distinct signers approved, that the nonce prevents replay, and that only the Safe can set its signers. For neither contract is it proved that the approving call went to the pinned verifier with the right key and hash, and the two signature verifiers are not modelled at all. [verity/README.md](verity/README.md) lists what is proved, what is trusted and what is left.
 
 ```sh
 cd verity && ./check.sh    # needs Lean (elan) and python3
@@ -126,7 +154,8 @@ cd verity && ./check.sh    # needs Lean (elan) and python3
 ## Not done yet
 
 - **No audit.** The ML-DSA-65 verifier is new code and has not been checked against the NIST ACVP vectors.
-- **Formal verification covers three properties of `execute` only.** See [verity/README.md](verity/README.md).
+- **Not tried against the Safe Transaction Service or the Safe web app**, and `PQSafeSigner` has not been run under a real Safe 1.3.0 or 1.4.1.
+- **Formal verification is partial.** See [verity/README.md](verity/README.md).
 - **Secure Enclave backend is untested.** It needs a Mac to build and to confirm that enclave signatures verify on-chain.
 - **No leanSPHINCS verifier.** The interface allows adding one when the specification settles.
 - **Gas.** The ML-DSA verifier is unoptimised. A precompile (EIP-8051 or EIP-8355) would replace it.
