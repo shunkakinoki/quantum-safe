@@ -1,8 +1,7 @@
 //! Secure Enclave backend (macOS 26+).
 //!
-//! STATUS: DRAFT, NOT YET COMPILED OR RUN. This file and `swift/PQEnclave.swift`
-//! were written without access to a macOS toolchain. Expect to fix build errors
-//! before first use, and check the produced signatures with `pqsafe verify`.
+//! Check it on your own Mac with `tools/enclave-check.sh`, which builds this,
+//! makes a key, and verifies its signatures off-chain and in the contracts.
 //!
 //! Design: the ML-DSA-65 key is generated inside the enclave and never
 //! exported. What is stored on disk is CryptoKit's `dataRepresentation`, an
@@ -73,7 +72,7 @@ pub fn run(command: EnclaveCommand) -> Result<()> {
 mod ffi {
     use anyhow::{Result, bail};
 
-    extern "C" {
+    unsafe extern "C" {
         fn pqse_free(ptr: *mut u8);
         fn pqse_mldsa65_create(biometry: bool, out: *mut *mut u8, out_len: *mut usize) -> i32;
         fn pqse_mldsa65_public_key(
@@ -92,19 +91,26 @@ mod ffi {
         ) -> i32;
     }
 
-    /// Runs one shim call and copies its malloc'd result into a Vec.
+    /// Runs one shim call and copies its malloc'd result into a Vec. On
+    /// failure the result is the error text instead.
     fn take(call: impl FnOnce(*mut *mut u8, *mut usize) -> i32, what: &str) -> Result<Vec<u8>> {
         let mut ptr: *mut u8 = std::ptr::null_mut();
         let mut len = 0usize;
         let status = call(&mut ptr, &mut len);
-        if status != 0 || ptr.is_null() {
-            bail!("Secure Enclave: {what} failed (status {status})");
+        if ptr.is_null() {
+            bail!("Secure Enclave: {what} failed (status {status}, no result)");
         }
-        // SAFETY: on status 0 the shim returns a malloc'd buffer of `len` bytes.
+        // SAFETY: the shim returns a malloc'd buffer of `len` bytes.
         let bytes = unsafe { std::slice::from_raw_parts(ptr, len).to_vec() };
         unsafe {
             std::ptr::write_bytes(ptr, 0, len);
             pqse_free(ptr);
+        }
+        if status != 0 {
+            bail!(
+                "Secure Enclave: {what} failed: {}",
+                String::from_utf8_lossy(&bytes)
+            );
         }
         Ok(bytes)
     }

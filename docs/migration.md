@@ -202,7 +202,7 @@ One-time costs, from [benchmarks.md](benchmarks.md): about 5.6M to store an ML-D
 - **Paying gas.** Until Ethereum has post-quantum transactions, an ordinary ECDSA account sends each transaction. That key cannot move the Safe's funds.
 - **Everything else the Safe trusts.** Enabled modules, a guard, the fallback handler and any contract that treats an ECDSA key as its admin are unchanged by this migration. Review them separately.
 - **Older Safes.** `PQSafeSigner` implements the form Safe 1.3.0 and 1.4.1 call, but only a unit test covers it.
-- **Real key storage.** The Secure Enclave backend is an untested draft.
+- **Real key storage.** The Secure Enclave backend has not been run on a Mac yet (`tools/enclave-check.sh` checks it).
 
 ## How others handle the same gap
 

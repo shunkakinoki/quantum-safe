@@ -86,6 +86,34 @@ abstract contract PQTest is Test {
         return _pqsafe(args);
     }
 
+    /// @dev The expanded public key of a Secure Enclave key, given its handle file.
+    function _cliEnclaveKey(string memory handle) internal returns (bytes memory a, bytes memory t) {
+        string[] memory args = new string[](4);
+        args[0] = "enclave";
+        args[1] = "pubkey";
+        args[2] = "--key";
+        args[3] = handle;
+        bytes memory publicKey = _pqsafe(args);
+
+        args = new string[](3);
+        args[0] = "expand";
+        args[1] = "--pubkey";
+        args[2] = vm.toString(publicKey);
+        string memory json = string(_pqsafe(args));
+        return (vm.parseJsonBytes(json, ".a"), vm.parseJsonBytes(json, ".t"));
+    }
+
+    function _cliEnclaveSign(string memory handle, bytes32 digest) internal returns (bytes memory) {
+        string[] memory args = new string[](6);
+        args[0] = "enclave";
+        args[1] = "sign";
+        args[2] = "--key";
+        args[3] = handle;
+        args[4] = "--digest";
+        args[5] = vm.toString(digest);
+        return _pqsafe(args);
+    }
+
     /// @dev A 48-byte SLH-DSA seed from 32 bytes of fuzz input.
     function _slhSeed(bytes32 seed) internal pure returns (bytes memory) {
         return abi.encodePacked(seed, bytes16(keccak256(abi.encode(seed))));
