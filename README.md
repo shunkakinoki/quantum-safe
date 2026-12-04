@@ -160,7 +160,7 @@ cd verity && ./check.sh    # needs Lean (elan) and python3
 - **No audit.** The ML-DSA-65 verifier is new code and has not been checked against the NIST ACVP vectors.
 - **Not tried against the Safe Transaction Service or the Safe web app**, and `PQSafeSigner` has not been run under a real Safe 1.3.0 or 1.4.1.
 - **Formal verification is partial.** See [verity/README.md](verity/README.md).
-- **Secure Enclave backend is lightly tested.** `tools/enclave-check.sh` has passed on one Mac (macOS 27.2): an enclave key signs, and its signatures verify off-chain and in the contracts. Touch ID keys (`--biometry`) have not been run.
+- **Secure Enclave backend is lightly tested.** `tools/enclave-check.sh --biometry` has passed on one Mac (macOS 27.2): an enclave key signs, its signatures verify off-chain and in the contracts, and a Touch ID key signs and verifies.
 - **No leanSPHINCS verifier.** The interface allows adding one when the specification settles.
 - **Gas.** The ML-DSA verifier is unoptimised. A precompile would replace it; [docs/precompiles.md](docs/precompiles.md) lists the proposals (only EIP-8355 covers ML-DSA-65) and how this repo would adopt one.
 - **No deployment scripts.**
