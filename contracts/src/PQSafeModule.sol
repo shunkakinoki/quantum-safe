@@ -53,12 +53,12 @@ contract PQSafeModule {
         Recovery
     }
 
-    /// @dev A key as stored: the verifier, its code hash when the key was set,
-    /// and the public key in the encoding that verifier documents.
+    /// @dev A key as stored: the verifier and its code hash when the key was
+    /// set. The public key bytes, in the encoding that verifier documents, are
+    /// kept beside it in `_publicKeys`.
     struct Key {
         address verifier;
         bytes32 codehash;
-        bytes publicKey;
     }
 
     /// @dev A key as passed in.
@@ -95,6 +95,7 @@ contract PQSafeModule {
         keccak256("RotateKey(address safe,uint8 role,address verifier,bytes publicKey,uint256 nonce,uint256 deadline)");
 
     mapping(address safe => mapping(Role role => Key)) private _keys;
+    mapping(address safe => mapping(Role role => bytes)) private _publicKeys;
     mapping(address safe => uint256) public nonces;
 
     // ───────── Configuration (called by the Safe itself) ─────────
@@ -114,6 +115,8 @@ contract PQSafeModule {
     function deconfigure() external {
         delete _keys[msg.sender][Role.Daily];
         delete _keys[msg.sender][Role.Recovery];
+        delete _publicKeys[msg.sender][Role.Daily];
+        delete _publicKeys[msg.sender][Role.Recovery];
         emit Deconfigured(msg.sender);
     }
 
@@ -171,8 +174,13 @@ contract PQSafeModule {
 
     // ───────── Views ─────────
 
-    function getKey(address safe, Role role) external view returns (Key memory) {
-        return _keys[safe][role];
+    function getKey(address safe, Role role)
+        external
+        view
+        returns (address verifier, bytes32 codehash, bytes memory publicKey)
+    {
+        Key storage key = _keys[safe][role];
+        return (key.verifier, key.codehash, _publicKeys[safe][role]);
     }
 
     function DOMAIN_SEPARATOR() public view returns (bytes32) {
@@ -245,7 +253,7 @@ contract PQSafeModule {
         address verifier = key.verifier;
         if (verifier == address(0)) revert NotConfigured();
         if (verifier.codehash != key.codehash) revert VerifierChanged();
-        if (!IPQVerifier(verifier).verify(key.publicKey, digest, signature)) revert InvalidSignature();
+        if (!IPQVerifier(verifier).verify(_publicKeys[safe][role], digest, signature)) revert InvalidSignature();
         unchecked {
             ++nonces[safe];
         }
@@ -254,20 +262,18 @@ contract PQSafeModule {
     function _setKey(address safe, Role role, KeyInput calldata input) private {
         uint256 length = input.publicKey.length;
         if (length == 0 || length > MAX_PUBLIC_KEY_BYTES || !_isPlainContract(input.verifier)) revert InvalidKey();
-        _keys[safe][role] = Key(input.verifier, input.verifier.codehash, input.publicKey);
+        Key storage key = _keys[safe][role];
+        key.verifier = input.verifier;
+        key.codehash = input.verifier.codehash;
+        _publicKeys[safe][role] = input.publicKey;
     }
 
     /// @dev True for an account with code that is not an EIP-7702 delegation
     /// (0xef0100 ‖ address), whose behaviour could change under a fixed code hash.
-    function _isPlainContract(address account) private view returns (bool plain) {
-        assembly ("memory-safe") {
-            let size := extcodesize(account)
-            plain := gt(size, 0)
-            if eq(size, 23) {
-                mstore(0, 0)
-                extcodecopy(account, 0, 0, 3)
-                plain := iszero(eq(shr(232, mload(0)), 0xef0100))
-            }
-        }
+    /// A delegation is the only code of 23 bytes an account is likely to hold,
+    /// so the length alone decides; a verifier is thousands of bytes.
+    function _isPlainContract(address account) private view returns (bool) {
+        uint256 size = account.code.length;
+        return size != 0 && size != 23;
     }
 }

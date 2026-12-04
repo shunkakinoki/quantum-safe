@@ -25,6 +25,7 @@ Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wall
 | `cli/` | `pqsafe`, a Rust CLI: keygen, key expansion, signing, off-chain verification, test vectors. |
 | `cli/swift/`, `cli/src/enclave.rs` | Secure Enclave backend. **Draft: never compiled or run.** |
 | `tools/` | Generators for the Keccak library, the NTT constants and the noble test vectors. |
+| `verity/` | Lean 4 proofs about `PQSafeModule`, imported from the Solidity with [Verity](https://github.com/lfglabs-dev/verity). |
 
 ## How it works
 
@@ -102,9 +103,26 @@ Software key files are for development. The intended daily signer is the Secure 
 - The Rust reference of the on-chain ML-DSA algorithm against RustCrypto signatures.
 - The module end to end against the real Safe 1.5.0 contracts: execution, replay, deadlines, role separation, key rotation, removing the ECDSA owner, deconfiguration, changed and delegated verifiers.
 
+## What is proved
+
+`verity/` imports `PQSafeModule.sol` into Lean with [Verity](https://github.com/lfglabs-dev/verity) and proves seven theorems about the imported model. Each one holds for every calldata, every storage and every behaviour of the contracts the module calls.
+
+| Property | Functions |
+| --- | --- |
+| A successful call never has `to == safe` or `to == address(module)` | `execute` |
+| A successful call ran at or before its deadline | `execute`, `rotateKey`, `executeRecovery` |
+| A successful call found a verifier stored for the Safe and the role | `execute`, `rotateKey`, `executeRecovery` |
+
+That is a small part of the module. It is not proved that a successful call carried a valid signature, that the nonce prevents replay, or that only the Safe can set its keys; the two signature verifiers are not modelled at all. [verity/README.md](verity/README.md) lists what is proved, what is trusted and what is left.
+
+```sh
+cd verity && ./check.sh    # needs Lean (elan) and python3
+```
+
 ## Not done yet
 
 - **No audit.** The ML-DSA-65 verifier is new code and has not been checked against the NIST ACVP vectors.
+- **Formal verification covers three checks of the module only.** See [verity/README.md](verity/README.md).
 - **Secure Enclave backend is untested.** It needs a Mac to build and to confirm that enclave signatures verify on-chain.
 - **No leanSPHINCS verifier.** The interface allows adding one when the specification settles.
 - **Gas.** The ML-DSA verifier is unoptimised. A precompile (EIP-8051 or EIP-8355) would replace it.

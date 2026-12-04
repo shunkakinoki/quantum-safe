@@ -9,9 +9,9 @@ Forge 1.7.1, solc 0.8.30, optimizer at 200 runs, default pipeline (`via_ir = fal
 | Benchmark | Execution gas | What it measures |
 | --- | --- | --- |
 | `mldsa65_verify` | 4,313,067 | One call to `MLDSA65Verifier.verify` |
-| `module_execute_mldsa65` | 4,416,610 | `PQSafeModule.execute` through a real Safe 1.5.0, daily key |
+| `module_execute_mldsa65` | 4,416,832 | `PQSafeModule.execute` through a real Safe 1.5.0, daily key |
 | `slhdsa128s_verify` | 913,565 | One call to `SlhDsaSha2_128sVerifier.verify` |
-| `module_rotate_key_slhdsa128s` | 995,610 | `PQSafeModule.rotateKey`, recovery key |
+| `module_rotate_key_slhdsa128s` | 995,819 | `PQSafeModule.rotateKey`, recovery key |
 | `mldsa65_store_key` | 5,634,284 | Storing one expanded ML-DSA-65 key (two `CodeStore.write` calls) |
 | `keccak_f1600_permutation` | 94,642 | One Keccak-f[1600] permutation in `Keccak1600` |
 

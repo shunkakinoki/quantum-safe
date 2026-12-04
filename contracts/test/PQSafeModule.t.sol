@@ -94,6 +94,13 @@ contract PQSafeModuleTest is PQTest {
         return block.timestamp + 1 hours;
     }
 
+    function _assertKey(PQSafeModule.Role role, PQSafeModule.KeyInput memory expected) internal view {
+        (address verifier, bytes32 codehash, bytes memory publicKey) = module.getKey(address(safe), role);
+        assertEq(verifier, expected.verifier);
+        assertEq(codehash, expected.verifier.codehash);
+        assertEq(publicKey, expected.publicKey);
+    }
+
     function _nonce() private view returns (uint256) {
         return module.nonces(address(safe));
     }
@@ -245,7 +252,7 @@ contract PQSafeModuleTest is PQTest {
         uint256 g = gasleft();
         module.rotateKey(address(safe), PQSafeModule.Role.Daily, newKey, deadline, byRecovery);
         console.log("BENCH module_rotate_key_slhdsa128s", g - gasleft());
-        assertEq(module.getKey(address(safe), PQSafeModule.Role.Daily).publicKey, newKey.publicKey);
+        _assertKey(PQSafeModule.Role.Daily, newKey);
 
         // The old daily key is dead; the new one works.
         bytes memory data = abi.encodeCall(Target.set, (7));
