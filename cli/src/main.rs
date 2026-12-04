@@ -15,7 +15,7 @@ mod safe;
 mod slhdsa;
 mod vectors;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
@@ -28,7 +28,11 @@ pub enum Scheme {
 }
 
 #[derive(Parser)]
-#[command(name = "pqsafe", version, about = "Post-quantum keys and signatures for a Safe")]
+#[command(
+    name = "pqsafe",
+    version,
+    about = "Post-quantum keys and signatures for a Safe"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -112,7 +116,9 @@ pub fn parse_hex(s: &str) -> Result<Vec<u8>> {
 }
 
 pub fn parse_digest(s: &str) -> Result<[u8; 32]> {
-    parse_hex(s)?.try_into().map_err(|_| anyhow!("digest must be 32 bytes"))
+    parse_hex(s)?
+        .try_into()
+        .map_err(|_| anyhow!("digest must be 32 bytes"))
 }
 
 pub fn to_hex(bytes: &[u8]) -> String {
@@ -132,7 +138,10 @@ fn run() -> Result<()> {
             let key = keyfile::KeyFile::generate(scheme)?;
             key.save(&out)?;
             println!("{}", to_hex(&key.public_key()?));
-            eprintln!("wrote {} (development key: the seed is stored unencrypted)", out.display());
+            eprintln!(
+                "wrote {} (development key: the seed is stored unencrypted)",
+                out.display()
+            );
         }
         Command::Pubkey { key } => {
             println!("{}", to_hex(&keyfile::KeyFile::load(&key)?.public_key()?));
@@ -143,7 +152,9 @@ fn run() -> Result<()> {
                 (None, Some(path)) => {
                     let key = keyfile::KeyFile::load(&path)?;
                     if key.scheme != Scheme::Mldsa65 {
-                        bail!("only ML-DSA-65 keys are expanded; SLH-DSA public keys are used as they are");
+                        bail!(
+                            "only ML-DSA-65 keys are expanded; SLH-DSA public keys are used as they are"
+                        );
                     }
                     key.public_key()?
                 }
@@ -157,12 +168,19 @@ fn run() -> Result<()> {
             let key = keyfile::KeyFile::load(&key)?;
             println!("{}", to_hex(&key.sign(&parse_digest(&digest)?)?));
         }
-        Command::Verify { scheme, pubkey, digest, sig } => {
+        Command::Verify {
+            scheme,
+            pubkey,
+            digest,
+            sig,
+        } => {
             let pk = parse_hex(&pubkey)?;
             let digest = parse_digest(&digest)?;
             let sig = parse_hex(&sig)?;
             let ok = match scheme {
-                Scheme::Mldsa65 => mldsa::verify_expanded(&mldsa::expand_public_key(&pk)?, &digest, &sig),
+                Scheme::Mldsa65 => {
+                    mldsa::verify_expanded(&mldsa::expand_public_key(&pk)?, &digest, &sig)
+                }
                 Scheme::Slhdsa128s => slhdsa::verify(&pk, &digest, &sig),
             };
             println!("{}", if ok { "valid" } else { "invalid" });

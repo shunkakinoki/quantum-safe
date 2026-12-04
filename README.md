@@ -84,6 +84,8 @@ forge test
 
 `ffi = true` is set in `foundry.toml`: the tests run `../cli/target/release/pqsafe` to derive keys and sign digests. The verifier tests also read fixed vectors from `test/vectors/`.
 
+Code is kept formatted: `cargo fmt` in `cli/` and `forge fmt` in `contracts/`. Run both before committing; `cargo fmt --check` and `forge fmt --check` report what would change.
+
 To regenerate generated files:
 
 ```sh
