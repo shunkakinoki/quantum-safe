@@ -1,7 +1,7 @@
 //! SLH-DSA-SHA2-128s (FIPS 205) software signer, via the RustCrypto `slh-dsa`
 //! crate. Slow to sign, so it suits a key kept offline.
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use slh_dsa::signature::{Signer, Verifier};
 use slh_dsa::{Sha2_128s, Signature, SigningKey, VerifyingKey};
 
@@ -20,7 +20,8 @@ impl SoftwareSlhDsa {
         if seed.len() != SEED_LEN {
             return Err(anyhow!("SLH-DSA-SHA2-128s seed must be {SEED_LEN} bytes"));
         }
-        let key = SigningKey::<Sha2_128s>::slh_keygen_internal(&seed[..16], &seed[16..32], &seed[32..]);
+        let key =
+            SigningKey::<Sha2_128s>::slh_keygen_internal(&seed[..16], &seed[16..32], &seed[32..]);
         Ok(Self { key })
     }
 
@@ -31,7 +32,10 @@ impl SoftwareSlhDsa {
 
     /// slh_sign, deterministic variant, empty context, over a 32-byte digest.
     pub fn sign(&self, digest: &[u8; 32]) -> Result<Vec<u8>> {
-        let sig: Signature<Sha2_128s> = self.key.try_sign(digest).map_err(|_| anyhow!("SLH-DSA signing failed"))?;
+        let sig: Signature<Sha2_128s> = self
+            .key
+            .try_sign(digest)
+            .map_err(|_| anyhow!("SLH-DSA signing failed"))?;
         Ok(sig.to_bytes().to_vec())
     }
 }

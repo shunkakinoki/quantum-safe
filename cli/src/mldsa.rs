@@ -5,7 +5,7 @@
 //! Signing uses the RustCrypto `ml-dsa` crate. The expansion and the reference
 //! verifier are written here so they can be checked against that crate.
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{Result, anyhow, bail};
 use ml_dsa::{KeyExport, MlDsa65, Signature, SigningKey};
 use shake::digest::{ExtendableOutput, Update, XofReader};
 use shake::{Shake128, Shake256};
@@ -150,7 +150,10 @@ pub struct ExpandedKey {
 /// Expands a standard 1952-byte ML-DSA-65 public key for `MLDSA65Verifier`.
 pub fn expand_public_key(pk: &[u8]) -> Result<ExpandedKey> {
     if pk.len() != PK_LEN {
-        bail!("ML-DSA-65 public key must be {PK_LEN} bytes, got {}", pk.len());
+        bail!(
+            "ML-DSA-65 public key must be {PK_LEN} bytes, got {}",
+            pk.len()
+        );
     }
     let zt = zetas();
     let rho = &pk[..32];
@@ -231,7 +234,11 @@ fn sample_in_ball(ctilde: &[u8]) -> Poly {
         }
         let j = j[0] as usize;
         c[i] = c[j];
-        c[j] = if (signs >> (i + TAU - N)) & 1 == 1 { Q - 1 } else { 1 };
+        c[j] = if (signs >> (i + TAU - N)) & 1 == 1 {
+            Q - 1
+        } else {
+            1
+        };
     }
     c
 }
@@ -275,7 +282,8 @@ pub fn verify_expanded(key: &ExpandedKey, digest: &[u8; 32], sig: &[u8]) -> bool
             let bit = n * 20;
             let byte = bit / 8;
             let shift = bit % 8;
-            let word = enc[byte] as u32 | ((enc[byte + 1] as u32) << 8) | ((enc[byte + 2] as u32) << 16);
+            let word =
+                enc[byte] as u32 | ((enc[byte + 1] as u32) << 8) | ((enc[byte + 2] as u32) << 16);
             let raw = (word >> shift) & 0xfffff;
             if raw <= BETA || raw >= 2 * GAMMA1 - BETA {
                 return false;
@@ -323,8 +331,12 @@ pub struct SoftwareMlDsa65 {
 
 impl SoftwareMlDsa65 {
     pub fn from_seed(seed: &[u8]) -> Result<Self> {
-        let seed: [u8; 32] = seed.try_into().map_err(|_| anyhow!("ML-DSA seed must be 32 bytes"))?;
-        Ok(Self { key: SigningKey::<MlDsa65>::from_seed(&seed.into()) })
+        let seed: [u8; 32] = seed
+            .try_into()
+            .map_err(|_| anyhow!("ML-DSA seed must be 32 bytes"))?;
+        Ok(Self {
+            key: SigningKey::<MlDsa65>::from_seed(&seed.into()),
+        })
     }
 
     pub fn public_key(&self) -> Vec<u8> {
@@ -374,7 +386,10 @@ mod tests {
                 let digest = [seed.wrapping_mul(31).wrapping_add(m); 32];
                 let sig = key.sign(&digest).unwrap();
                 assert_eq!(sig.len(), SIG_LEN);
-                assert!(verify_expanded(&expanded, &digest, &sig), "seed {seed} msg {m}");
+                assert!(
+                    verify_expanded(&expanded, &digest, &sig),
+                    "seed {seed} msg {m}"
+                );
             }
         }
     }

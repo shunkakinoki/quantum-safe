@@ -14,13 +14,23 @@ fn main() {
 
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     let status = Command::new("swiftc")
-        .args(["-emit-library", "-static", "-parse-as-library", "-O", "-module-name", "PQEnclave"])
+        .args([
+            "-emit-library",
+            "-static",
+            "-parse-as-library",
+            "-O",
+            "-module-name",
+            "PQEnclave",
+        ])
         .arg("swift/PQEnclave.swift")
         .arg("-o")
         .arg(out.join("libpqenclave.a"))
         .status()
         .expect("swiftc not found: install the Xcode command line tools");
-    assert!(status.success(), "swiftc failed to build swift/PQEnclave.swift");
+    assert!(
+        status.success(),
+        "swiftc failed to build swift/PQEnclave.swift"
+    );
 
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=pqenclave");

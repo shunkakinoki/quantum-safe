@@ -14,7 +14,7 @@ Either way a key of either scheme counts the same:
 
 **Status: experimental and unaudited. Do not use with funds you care about.**
 
-Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wallet-landscape.md).
+To move an existing Safe onto post-quantum owners, see [docs/migration.md](docs/migration.md). Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wallet-landscape.md).
 
 ## Layout
 
@@ -30,7 +30,7 @@ Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wall
 | `contracts/src/verifiers/vendor/` | SLH-DSA-SHA2-128s verifier, vendored from [src-company/multisig](https://github.com/src-company/multisig) (MIT). |
 | `cli/` | `pqsafe`, a Rust CLI: keygen, key expansion, signing, off-chain verification, test vectors. |
 | `cli/swift/`, `cli/src/enclave.rs` | Secure Enclave backend. **Draft: never compiled or run.** |
-| `tools/` | Generators for the Keccak library, the NTT constants and the noble test vectors. |
+| `tools/` | Generators for the Keccak library, the NTT constants and the noble test vectors, and `migrate-local.sh`, which runs a whole migration on a local chain. |
 | `verity/` | Lean 4 proofs about `PQSafeSigner` and `PQSafeModule`, imported from the Solidity with [Verity](https://github.com/lfglabs-dev/verity). |
 
 ## How it works
@@ -42,7 +42,7 @@ Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wall
 3. To sign a Safe transaction, the key signs the Safe's transaction hash. In the Safe's signature bytes it goes in as a contract signature: the signer's address, the offset of the signature, and a zero.
 4. The Safe calls the signer's `isValidSignature`, which asks the verifier.
 
-A Safe whose owners are all `PQSafeSigner` contracts has no ECDSA key left to break. `test_ASafeOwnedOnlyByPostQuantumKeys` runs one, 2-of-2 with one key of each scheme.
+An existing Safe gets there in place, by adding signers and then removing its ECDSA owners; [docs/migration.md](docs/migration.md) has the steps and the one rule that makes it safe. A Safe whose owners are all `PQSafeSigner` contracts has no ECDSA key left to break. `test_ASafeOwnedOnlyByPostQuantumKeys` runs one, 2-of-2 with one key of each scheme.
 
 Both ERC-1271 forms are implemented: `isValidSignature(bytes32, bytes)`, which Safe 1.5.0 calls, and `isValidSignature(bytes, bytes)`, which Safe 1.3.0 and 1.4.1 call. The tests run against Safe 1.5.0 only.
 
@@ -119,6 +119,7 @@ pqsafe keygen --scheme mldsa65 --out phone.json        # development key, seed i
 pqsafe keygen --scheme slhdsa128s --out vault.json
 pqsafe expand --key phone.json                         # the two blobs for CodeStore
 pqsafe sign --key phone.json --digest 0x...            # digest from getExecuteHash
+pqsafe safe-signatures --contract 0xSigner:@sig.hex     # the signatures argument of Safe's execTransaction
 pqsafe verify --scheme mldsa65 --pubkey 0x... --digest 0x... --sig 0x...
 pqsafe bench                                           # timings on this machine
 ```
@@ -130,7 +131,8 @@ Software key files are for development. The intended ML-DSA signer is the Secure
 - The Keccak permutation against the EVM's `KECCAK256` opcode (fuzzed), and SHAKE256 against Python's `hashlib`.
 - Both verifiers against signatures from RustCrypto and from `@noble/post-quantum`, including a hedged ML-DSA signature, plus fuzzed byte changes, malformed inputs and non-canonical hint encodings.
 - The Rust reference of the on-chain ML-DSA algorithm against RustCrypto signatures.
-- `PQSafeSigner` as an owner of the real Safe 1.5.0 contracts: one owner of each scheme, a post-quantum owner added beside an ECDSA owner, a Safe with post-quantum owners only, replay, both ERC-1271 forms, a changed verifier.
+- `PQSafeSigner` as an owner of the real Safe 1.5.0 contracts: one owner of each scheme, a post-quantum owner added beside an ECDSA owner, a Safe with post-quantum owners only, a full migration from three ECDSA owners, replay, both ERC-1271 forms, a changed verifier.
+- The same migration with the real command-line tools on a local chain (`tools/migrate-local.sh`).
 - The module end to end against the real Safe 1.5.0 contracts: execution with either scheme, replay, deadlines, thresholds (1-of-2, 2-of-2, 2-of-3, 3-of-3), misplaced and missing signatures, replacing the signer set, removing the ECDSA owner, `DELEGATECALL`, deconfiguration, changed and delegated verifiers.
 
 ## What is proved

@@ -72,6 +72,20 @@ abstract contract PQTest is Test {
         return _pqsafe(args);
     }
 
+    /// @dev `pqsafe safe-signatures` with one ECDSA owner and one contract owner.
+    function _cliPack(address ecdsaOwner, bytes memory ecdsaSignature, address contractOwner, bytes memory signature)
+        internal
+        returns (bytes memory)
+    {
+        string[] memory args = new string[](5);
+        args[0] = "safe-signatures";
+        args[1] = "--ecdsa";
+        args[2] = string.concat(vm.toString(ecdsaOwner), ":", vm.toString(ecdsaSignature));
+        args[3] = "--contract";
+        args[4] = string.concat(vm.toString(contractOwner), ":", vm.toString(signature));
+        return _pqsafe(args);
+    }
+
     /// @dev A 48-byte SLH-DSA seed from 32 bytes of fuzz input.
     function _slhSeed(bytes32 seed) internal pure returns (bytes memory) {
         return abi.encodePacked(seed, bytes16(keccak256(abi.encode(seed))));

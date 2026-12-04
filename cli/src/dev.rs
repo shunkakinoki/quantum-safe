@@ -3,7 +3,7 @@
 //! They take the key seed on the command line, where other processes can read
 //! it. Never use them with a real key.
 
-use crate::{mldsa, parse_digest, parse_hex, slhdsa, to_hex, Scheme};
+use crate::{Scheme, mldsa, parse_digest, parse_hex, slhdsa, to_hex};
 use anyhow::Result;
 use clap::Subcommand;
 
@@ -63,7 +63,11 @@ pub fn run(command: DevCommand) -> Result<()> {
             };
             println!("{}", to_hex(&encoded));
         }
-        DevCommand::Sign { scheme, seed, digest } => {
+        DevCommand::Sign {
+            scheme,
+            seed,
+            digest,
+        } => {
             let seed = parse_hex(&seed)?;
             let digest = parse_digest(&digest)?;
             let sig = match scheme {
@@ -93,6 +97,9 @@ mod tests {
             "0000000000000000000000000000000000000000000000000000000000000002",
             "0203000000000000000000000000000000000000000000000000000000000000",
         );
-        assert_eq!(hex::encode(abi_encode_bytes(&[&[1], &[], &[2, 3]])), expected);
+        assert_eq!(
+            hex::encode(abi_encode_bytes(&[&[1], &[], &[2, 3]])),
+            expected
+        );
     }
 }

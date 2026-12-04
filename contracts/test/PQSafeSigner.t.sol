@@ -22,6 +22,8 @@ contract Counter {
 /// module: the Safe's own `execTransaction` checks every signature.
 contract PQSafeSignerTest is PQTest {
     uint256 private constant OWNER_KEY = 0xA11CE;
+    uint256 private constant SECOND_KEY = 0xB0B;
+    uint256 private constant THIRD_KEY = 0xCA11;
     bytes4 private constant MAGIC = 0x1626ba7e;
     bytes4 private constant LEGACY_MAGIC = 0x20c13b0b;
     bytes4 private constant FAILED = 0xffffffff;
@@ -93,9 +95,28 @@ contract PQSafeSignerTest is PQTest {
         safe.execTransaction(to, value, data, Enum.Operation.Call, 0, 0, 0, address(0), payable(address(0)), signatures);
     }
 
-    function _ecdsa(bytes32 hash) private view returns (Part memory) {
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(OWNER_KEY, hash);
-        return Part(ecdsaOwner, false, abi.encodePacked(r, s, v));
+    function _ecdsa(bytes32 hash) private pure returns (Part memory) {
+        return _ecdsaBy(OWNER_KEY, hash);
+    }
+
+    function _ecdsaBy(uint256 key, bytes32 hash) private pure returns (Part memory) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, hash);
+        return Part(vm.addr(key), false, abi.encodePacked(r, s, v));
+    }
+
+    /// @dev The owner before `owner` in the Safe's list, which `removeOwner` asks for.
+    function _previous(Safe safe, address owner) private view returns (address previous) {
+        previous = address(1);
+        address[] memory owners = safe.getOwners();
+        for (uint256 i = 0; owners[i] != owner; ++i) {
+            previous = owners[i];
+        }
+    }
+
+    /// @dev An owner change signed by the first two ECDSA owners of the migration test.
+    function _changeByEcdsa(Safe safe, bytes memory data) private {
+        bytes32 hash = _hash(safe, address(safe), 0, data);
+        _exec(safe, address(safe), 0, data, _pack(_ecdsaBy(OWNER_KEY, hash), _ecdsaBy(SECOND_KEY, hash)));
     }
 
     function _mldsa(bytes32 hash) private returns (Part memory) {
@@ -289,5 +310,51 @@ contract PQSafeSignerTest is PQTest {
 
         _execBySlhdsa(safe, address(counter), abi.encodeCall(Counter.set, (10)));
         assertEq(counter.value(), 10);
+    }
+
+    // ───────── Migration ─────────
+
+    /// The whole path of docs/migration.md: a 2-of-3 ECDSA Safe ends up owned
+    /// by two post-quantum keys, at the same address, without moving anything.
+    function test_AnExistingSafeMigratesToPostQuantumOwners() public {
+        address[] memory owners = new address[](3);
+        owners[0] = ecdsaOwner;
+        owners[1] = vm.addr(SECOND_KEY);
+        owners[2] = vm.addr(THIRD_KEY);
+        Safe safe = _newSafe(owners, 2);
+
+        // The ECDSA owners add both signers, then leave one ECDSA owner behind.
+        _changeByEcdsa(safe, abi.encodeCall(safe.addOwnerWithThreshold, (address(mldsaOwner), 2)));
+        _changeByEcdsa(safe, abi.encodeCall(safe.addOwnerWithThreshold, (address(slhdsaOwner), 2)));
+        _changeByEcdsa(safe, abi.encodeCall(safe.removeOwner, (_previous(safe, owners[2]), owners[2], 2)));
+        _changeByEcdsa(safe, abi.encodeCall(safe.removeOwner, (_previous(safe, owners[1]), owners[1], 2)));
+        assertEq(safe.getOwners().length, 3);
+        assertEq(safe.getThreshold(), 2);
+
+        // Hybrid: one ECDSA owner is fewer than the threshold, so every
+        // transaction now carries a post-quantum signature.
+        bytes memory data = abi.encodeCall(Counter.set, (1));
+        bytes32 hash = _hash(safe, address(counter), 0, data);
+        bytes memory removed = _pack(_ecdsaBy(OWNER_KEY, hash), _ecdsaBy(SECOND_KEY, hash));
+        vm.expectRevert(bytes("GS026"));
+        _exec(safe, address(counter), 0, data, removed);
+        _exec(safe, address(counter), 0, data, _pack(_ecdsa(hash), _mldsa(hash)));
+        assertEq(counter.value(), 1);
+
+        // The post-quantum owners remove the last ECDSA owner.
+        _execByBoth(safe, address(safe), abi.encodeCall(safe.removeOwner, (_previous(safe, ecdsaOwner), ecdsaOwner, 2)));
+        assertEq(safe.getOwners().length, 2);
+        assertFalse(safe.isOwner(ecdsaOwner));
+
+        _execByBoth(safe, address(counter), abi.encodeCall(Counter.set, (2)));
+        assertEq(counter.value(), 2);
+    }
+
+    /// `pqsafe safe-signatures` builds the same bytes as the packing these tests execute.
+    function test_TheCliPacksSignaturesAsTheSafeReadsThem() public {
+        bytes32 hash = keccak256("a Safe transaction hash");
+        Part memory ecdsa = _ecdsa(hash);
+        Part memory pq = _slhdsa(hash);
+        assertEq(_cliPack(ecdsa.owner, ecdsa.signature, pq.owner, pq.signature), _pack(ecdsa, pq));
     }
 }

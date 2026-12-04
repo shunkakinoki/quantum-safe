@@ -34,6 +34,8 @@ These are execution gas, measured inside the EVM. A whole transaction also pays 
 
 All fit under the 16.7M per-transaction cap of EIP-7825. Three ML-DSA-65 signatures are the most one `execute` can carry: a fourth would need about 17.5M by estimate. A threshold that needs more than that cannot be met with this verifier.
 
+Measured as whole transactions on a local chain by `tools/migrate-local.sh`, a Safe `execTransaction` signed by one ECDSA owner and one ML-DSA-65 owner used about 4.5M, and one signed by an ML-DSA-65 owner and an SLH-DSA owner about 5.5M.
+
 ## Gas, compiled with Solar
 
 **Not measured yet.** [Solar](https://www.paradigm.xyz/writing/solar-100-faster-solidity) ships in Forge releases newer than the one used above. To measure it:
