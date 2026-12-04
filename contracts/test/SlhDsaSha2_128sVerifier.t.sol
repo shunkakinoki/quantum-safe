@@ -32,7 +32,7 @@ contract SlhDsaSha2_128sVerifierTest is PQTest {
             uint256 used = g - gasleft();
             assertTrue(ok);
             assertLt(used, TX_GAS_CAP);
-            if (m == 0) console.log("SLH-DSA-SHA2-128s verify gas:", used);
+            if (m == 0) console.log("BENCH slhdsa128s_verify", used);
         }
     }
 

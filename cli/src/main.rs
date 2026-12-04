@@ -5,6 +5,7 @@
 //!     that Apple's Secure Enclave and Android Keystore hold non-exportably.
 //!   - SLH-DSA-SHA2-128s (FIPS 205): the recovery signer. Hash-based, kept cold.
 
+mod bench;
 mod dev;
 mod enclave;
 mod keyfile;
@@ -79,6 +80,8 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Time key generation, signing and verification on this machine
+    Bench,
     /// Secure Enclave keys (macOS 26+, build with --features secure-enclave)
     Enclave {
         #[command(subcommand)]
@@ -156,6 +159,7 @@ fn run() -> Result<()> {
             }
         }
         Command::Vectors { out } => vectors::write(&out)?,
+        Command::Bench => bench::run()?,
         Command::Enclave { command } => enclave::run(command)?,
         Command::Dev { command } => dev::run(command)?,
     }

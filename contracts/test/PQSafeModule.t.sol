@@ -148,7 +148,7 @@ contract PQSafeModuleTest is PQTest {
 
         uint256 g = gasleft();
         module.execute(address(safe), address(target), 1 ether, data, deadline, sig);
-        console.log("execute with ML-DSA-65, gas (execution only):", g - gasleft());
+        console.log("BENCH module_execute_mldsa65", g - gasleft());
 
         assertEq(target.value(), 42);
         assertEq(target.lastCaller(), address(safe));
@@ -244,7 +244,7 @@ contract PQSafeModuleTest is PQTest {
         bytes memory byRecovery = _signRecovery(digest);
         uint256 g = gasleft();
         module.rotateKey(address(safe), PQSafeModule.Role.Daily, newKey, deadline, byRecovery);
-        console.log("rotateKey with SLH-DSA-SHA2-128s, gas (execution only):", g - gasleft());
+        console.log("BENCH module_rotate_key_slhdsa128s", g - gasleft());
         assertEq(module.getKey(address(safe), PQSafeModule.Role.Daily).publicKey, newKey.publicKey);
 
         // The old daily key is dead; the new one works.

@@ -70,17 +70,17 @@ cli/target/release/pqsafe vectors --out contracts/test/vectors
 
 ## Measured gas
 
-From `forge test -vv` with solc 0.8.30, optimizer at 200 runs, default pipeline. These are execution gas; a whole transaction adds calldata, about 0.07M for an ML-DSA signature and 0.15M for an SLH-DSA one.
+Execution gas with solc 0.8.30, from `contracts/bench.sh`. Full results, CLI timings and dollar costs are in [docs/benchmarks.md](docs/benchmarks.md).
 
 | Operation | Execution gas |
 | --- | --- |
-| ML-DSA-65 verification | about 4.31M |
-| `execute` with an ML-DSA-65 signature, through a real Safe | about 4.42M |
-| SLH-DSA-SHA2-128s verification | about 0.91M |
-| `rotateKey` with an SLH-DSA signature | about 1.00M |
-| Storing an expanded ML-DSA-65 key (once per key) | about 6.1M |
+| ML-DSA-65 verification | 4.31M |
+| `execute` with an ML-DSA-65 signature, through a real Safe | 4.42M |
+| SLH-DSA-SHA2-128s verification | 0.91M |
+| `rotateKey` with an SLH-DSA signature | 1.00M |
+| Storing an expanded ML-DSA-65 key (once per key) | 5.63M |
 
-All of these fit under the 16.7M per-transaction cap of EIP-7825. The ML-DSA verifier favours clarity over gas. By my estimate, not a profile, about 40% of its cost is the 12 number-theoretic transforms and 20% is Keccak (measured at about 95k gas per permutation). Keep `via_ir` off; it makes the verifier more expensive.
+All of these fit under the 16.7M per-transaction cap of EIP-7825. The ML-DSA verifier favours clarity over gas. Keep `via_ir` off; it makes the verifier more expensive. Solar has not been measured yet: after `foundryup`, `./bench.sh` prints both compilers side by side.
 
 ## CLI
 
@@ -90,6 +90,7 @@ pqsafe keygen --scheme slhdsa128s --out recovery.json
 pqsafe expand --key daily.json                         # the two blobs for CodeStore
 pqsafe sign --key daily.json --digest 0x...            # digest from getExecuteHash
 pqsafe verify --scheme mldsa65 --pubkey 0x... --digest 0x... --sig 0x...
+pqsafe bench                                           # timings on this machine
 ```
 
 Software key files are for development. The intended daily signer is the Secure Enclave (`pqsafe enclave ...`, macOS 26+, built with `--features secure-enclave`), which is still a draft.

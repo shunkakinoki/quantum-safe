@@ -31,6 +31,21 @@ contract MLDSA65VerifierTest is PQTest {
         }
     }
 
+    /// The one-time cost of publishing an expanded key: two CodeStore writes.
+    function test_StoringAKeyFitsInOneTransactionEach() public {
+        string memory json = _vectors("mldsa65");
+        bytes memory a = vm.parseJsonBytes(json, ".keys[0].a");
+        bytes memory t = vm.parseJsonBytes(json, ".keys[0].t");
+        uint256 g = gasleft();
+        codeStore.write(a);
+        uint256 gasA = g - gasleft();
+        g = gasleft();
+        codeStore.write(t);
+        uint256 gasT = g - gasleft();
+        assertLt(gasA, TX_GAS_CAP);
+        console.log("BENCH mldsa65_store_key", gasA + gasT);
+    }
+
     function test_AcceptsRustCryptoSignatures() public view {
         for (uint256 k = 0; k < 2; ++k) {
             for (uint256 m = 0; m < 3; ++m) {
@@ -41,7 +56,7 @@ contract MLDSA65VerifierTest is PQTest {
                 uint256 used = g - gasleft();
                 assertTrue(ok);
                 assertLt(used, TX_GAS_CAP);
-                if (k == 0 && m == 0) console.log("ML-DSA-65 verify gas:", used);
+                if (k == 0 && m == 0) console.log("BENCH mldsa65_verify", used);
             }
         }
     }

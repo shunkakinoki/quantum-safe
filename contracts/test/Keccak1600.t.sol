@@ -59,7 +59,7 @@ contract Keccak1600Test is PQTest {
         g = gasleft();
         Keccak1600.shake256(two, 32);
         uint256 gasTwo = g - gasleft();
-        console.log("Keccak-f[1600] gas per permutation (approx):", gasTwo - gasOne);
+        console.log("BENCH keccak_f1600_permutation", gasTwo - gasOne);
         assertLt(gasTwo - gasOne, 120_000);
     }
 }
