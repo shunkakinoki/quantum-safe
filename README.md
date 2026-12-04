@@ -112,7 +112,7 @@ Execution gas with solc 0.8.30, from `contracts/bench.sh`. Full results, CLI tim
 | Deploying a `PQSafeSigner` (once per key) | 0.44M |
 | Storing an expanded ML-DSA-65 key (once per key) | 5.63M |
 
-All of these fit under the 16.7M per-transaction cap of EIP-7825, and three ML-DSA-65 signatures are the most one `execute` can carry. The ML-DSA verifier favours clarity over gas. Keep `via_ir` off; it makes the verifier more expensive. Solar has not been measured yet: after `foundryup`, `./bench.sh` prints both compilers side by side.
+All of these fit under the 16.7M per-transaction cap of EIP-7825, and three ML-DSA-65 signatures are the most one `execute` can carry. The ML-DSA verifier favours clarity over gas. Keep `via_ir` off; it makes the verifier more expensive. Compiled with Solar 0.3.1 instead, ML-DSA-65 verification costs about 19% less; `./bench.sh` prints both compilers side by side.
 
 ## CLI
 

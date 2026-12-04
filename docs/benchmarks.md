@@ -1,10 +1,10 @@
 # Benchmarks
 
-_Measured 2026-12-04. Reproduce with `contracts/bench.sh` and `pqsafe bench`._
+_Gas measured 2026-12-05, CLI timings 2026-12-04. Reproduce with `contracts/bench.sh` and `pqsafe bench`._
 
 ## Gas, compiled with solc
 
-Forge 1.7.1, solc 0.8.30, optimizer at 200 runs, default pipeline (`via_ir = false`), EVM version cancun. Output of `./bench.sh solc`:
+Forge 1.10.2-nightly, solc 0.8.30, optimizer at 200 runs, default pipeline (`via_ir = false`), EVM version cancun, `isolate = false`. Output of `./bench.sh solc`:
 
 | Benchmark | Execution gas | What it measures |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Forge 1.7.1, solc 0.8.30, optimizer at 200 runs, default pipeline (`via_ir = fal
 | `safe_exec_mldsa65_owner` | 4,387,051 | Safe 1.5.0 `execTransaction` with one `PQSafeSigner` owner, ML-DSA-65 |
 | `safe_exec_slhdsa128s_owner` | 966,194 | The same with an SLH-DSA owner |
 | `safe_exec_2of2_owners` | 5,316,443 | The same with one owner of each scheme (2-of-2) |
-| `signer_deploy` | 440,343 | Deploying one `PQSafeSigner` with a 32-byte key |
+| `signer_deploy` | 440,956 | Deploying one `PQSafeSigner` with a 32-byte key |
 | `module_execute_mldsa65` | 4,421,118 | `PQSafeModule.execute` through a real Safe 1.5.0, one ML-DSA-65 signature (1-of-2) |
 | `module_execute_slhdsa128s` | 1,039,269 | The same with one SLH-DSA signature (1-of-2) |
 | `module_execute_2of2` | 5,256,237 | The same with one signature of each scheme (2-of-2) |
@@ -38,14 +38,25 @@ Measured as whole transactions on a local chain by `tools/migrate-local.sh`, a S
 
 ## Gas, compiled with Solar
 
-**Not measured yet.** [Solar](https://www.paradigm.xyz/writing/solar-100-faster-solidity) ships in Forge releases newer than the one used above. To measure it:
+Solar 0.3.1 with the same settings, from `./bench.sh solar`. It builds every contract, the vendored verifier and Safe 1.5.0 included, and all 50 tests pass.
 
-```sh
-foundryup
-cd contracts && ./bench.sh
-```
+| Benchmark | solc 0.8.30 | Solar 0.3.1 | Change |
+| --- | --- | --- | --- |
+| `mldsa65_verify` | 4,313,067 | 3,507,225 | -18.7% |
+| `slhdsa128s_verify` | 913,565 | 875,210 | -4.2% |
+| `signer_is_valid_signature_mldsa65` | 4,325,418 | 3,518,395 | -18.7% |
+| `safe_exec_mldsa65_owner` | 4,387,051 | 3,576,337 | -18.5% |
+| `safe_exec_slhdsa128s_owner` | 966,194 | 951,902 | -1.5% |
+| `safe_exec_2of2_owners` | 5,316,443 | 4,482,678 | -15.7% |
+| `signer_deploy` | 440,956 | 339,206 | -23.1% |
+| `module_execute_mldsa65` | 4,421,118 | 3,613,028 | -18.3% |
+| `module_execute_slhdsa128s` | 1,039,269 | 1,028,816 | -1.0% |
+| `module_execute_2of2` | 5,256,237 | 4,500,063 | -14.4% |
+| `module_execute_3of3_mldsa65` | 13,010,333 | 10,589,843 | -18.6% |
+| `mldsa65_store_key` | 5,634,284 | 5,632,473 | -0.0% |
+| `keccak_f1600_permutation` | 94,642 | 81,499 | -13.9% |
 
-The script prints the solc table and the Solar table one after the other. Paradigm reports an average of 5% less runtime gas than solc across its benchmark projects. The verifiers here are mostly inline assembly, so the effect may be smaller, and it is not yet known whether Solar builds them.
+ML-DSA-65 verification is about 19% cheaper and SLH-DSA about 4%. The Safe and module rows also compile Safe 1.5.0 itself with Solar; a deployed Safe runs its solc bytecode, so on-chain only the verifier and signer savings apply. Solar's maintainers do not yet recommend it for production.
 
 ## CLI timings
 
@@ -90,4 +101,4 @@ By estimate, not a profile:
 | Keccak (9 to 10 permutations at about 95k each) | about 20% |
 | Matrix-vector products, hint handling, unpacking, memory | the rest |
 
-Because the cost is arithmetic written in assembly, a compiler change can only trim it. Larger reductions need changes to the code itself (lazy modular reduction, unrolled transform layers, a tighter permutation) or a precompile.
+Because the cost is arithmetic written in assembly, a compiler change can only trim it (Solar takes off about a fifth). Larger reductions need changes to the code itself (lazy modular reduction, unrolled transform layers, a tighter permutation) or a precompile.

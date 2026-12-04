@@ -9,6 +9,9 @@ optimizer = true
 optimizer_runs = 200
 # The ML-DSA verifier is cheaper with the default pipeline than with via-IR.
 via_ir = false
+# Newer Forge isolates top-level calls by default, which adds transaction costs
+# to the gasleft() benchmarks in the tests.
+isolate = false
 # Tests call the pqsafe CLI (../cli) for fresh keys and signatures.
 ffi = true
 fs_permissions = [{ access = "read", path = "test/vectors" }]
