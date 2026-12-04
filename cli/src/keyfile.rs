@@ -1,8 +1,8 @@
 //! Software key files. Development only: the seed is stored unencrypted.
 //! Production keys belong in hardware (see `enclave.rs`).
 
-use crate::{Scheme, mldsa, slhdsa};
-use anyhow::{Context, Result, bail};
+use crate::{mldsa, slhdsa, Scheme};
+use anyhow::{bail, Context, Result};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -38,26 +38,19 @@ impl KeyFile {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
-        let text = Zeroizing::new(
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?,
-        );
+        let text = Zeroizing::new(std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?);
         let stored: Stored = serde_json::from_str(&text).context("parsing key file")?;
         let scheme = match stored.scheme.as_str() {
             "mldsa65" => Scheme::Mldsa65,
             "slhdsa128s" => Scheme::Slhdsa128s,
             other => bail!("unknown scheme {other:?} in key file"),
         };
-        let seed = Zeroizing::new(
-            hex::decode(stored.seed.trim_start_matches("0x")).context("invalid seed hex")?,
-        );
+        let seed = Zeroizing::new(hex::decode(stored.seed.trim_start_matches("0x")).context("invalid seed hex")?);
         Ok(Self { scheme, seed })
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
-        let stored = Stored {
-            scheme: scheme_name(self.scheme).to_string(),
-            seed: hex::encode(&*self.seed),
-        };
+        let stored = Stored { scheme: scheme_name(self.scheme).to_string(), seed: hex::encode(&*self.seed) };
         let text = Zeroizing::new(serde_json::to_string_pretty(&stored)?);
         write_private(path, text.as_bytes()).with_context(|| format!("writing {}", path.display()))
     }
