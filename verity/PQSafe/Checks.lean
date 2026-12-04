@@ -1,8 +1,8 @@
 import PQSafe.Import
-import PQSafe.Frames
+import PQSafe.Calls
 
 /-!
-# The checks of `PQSafeModule`
+# The checks of `PQSafeModule.execute`
 
 Each check is a top-level statement of the imported body:
 
@@ -10,7 +10,7 @@ Each check is a top-level statement of the imported body:
     if flag { revert Error() }
 
 preceded by ABI decoding and hashing, which `Frames.lean` shows to be quiet.
-The lemmas here state, for each check, that the body reverts when the
+The lemmas here state, for each check, that the code reverts when the
 condition holds in the state the call started from.
 -/
 
@@ -25,46 +25,28 @@ set_option maxHeartbeats 4000000
 
 abbrev fields := pqsafe.model.fields
 
-def addressMask : Nat := 1461501637330902918203684832716283019655932542975
-
-/-- The address an ABI word carries: its low 160 bits, as the model masks them. -/
-def addressBits (w : Nat) : Nat :=
-  ((Uint256.ofNat w).and (Uint256.ofNat (wordNormalize addressMask))).val
-
-/-- `addressBits` keeps the low 160 bits of the word. -/
-theorem addressBits_eq (w : Nat) : addressBits w = w % 2 ^ 256 % 2 ^ 160 := by
-  have hmask : wordNormalize addressMask = 2 ^ 160 - 1 := by decide
-  have hm : (2 ^ 160 - 1) % Uint256.modulus = 2 ^ 160 - 1 := by decide
-  have hM : Uint256.modulus = 2 ^ 256 := by decide
-  unfold addressBits
-  rw [hmask]
-  simp only [Uint256.and, Uint256.ofNat]
-  rw [hm, Nat.land_eq, Nat.and_two_pow_sub_one_eq_mod, hM]
-  exact Nat.mod_eq_of_lt (lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide))
-
 /-- The calldata word at byte `offset`, as the model reads it. -/
 def calldataWord (s : DenoteState) (offset : Nat) : Nat :=
   calldataloadWord s.selector s.world.calldata offset
 
-/-- `_keys[safe][role].verifier` in `world`, read as the model reads it. -/
-def storedVerifier (o : DenoteOracle) (world : Verity.ContractState) (safe role : Nat) : Nat :=
-  readMember o pqsafe.model world "_keys" [safe, role] "verifier"
+/-- `threshold[safe]` in `world`, read as the model reads it. -/
+def storedThreshold (o : DenoteOracle) (world : Verity.ContractState) (safe : Nat) : Nat :=
+  readMember o pqsafe.model world "threshold" [safe] "__solidity_value"
 
-theorem storedVerifier_memoryOnly (o : DenoteOracle) {a b : Verity.ContractState}
-    (h : MemoryOnly a b) (safe role : Nat) :
-    storedVerifier o b safe role = storedVerifier o a safe role := by
+theorem storedThreshold_memoryOnly (o : DenoteOracle) {a b : Verity.ContractState}
+    (h : MemoryOnly a b) (safe : Nat) :
+    storedThreshold o b safe = storedThreshold o a safe := by
   obtain ⟨m, bm, rfl⟩ := h
   rfl
 
-/-- The model's read of `field[a][k].member`, with the first key in the local
-`a` and the second a literal, is `readMember` at their values. -/
-theorem evalExpr_structMember2_local_literal (oracle : DenoteOracle) (model : CompilationModel)
-    (state : DenoteState) (field a member : String) (k : Nat)
+/-- The model's read of `field[a].member`, with the key in the local `a`, is
+`readMember` at its value. -/
+theorem evalExpr_structMember_local (oracle : DenoteOracle) (model : CompilationModel)
+    (state : DenoteState) (field a member : String)
     (h : (findFieldWithResolvedSlot model.fields field).isSome ∧
       (findMember model field member).isSome) :
-    evalExpr oracle model.fields state (.structMember2 field (.localVar a) (.literal k) member) =
-      some (readMember oracle model state.world field
-        [lookupValue state.bindings a, wordNormalize k] member) := by
+    evalExpr oracle model.fields state (.structMember field (.localVar a) member) =
+      some (readMember oracle model state.world field [lookupValue state.bindings a] member) := by
   obtain ⟨hf, hm⟩ := h
   unfold findMember at hm
   simp only [readMember, evalExpr, bind, Option.bind]
@@ -80,11 +62,23 @@ theorem evalExpr_structMember2_local_literal (oracle : DenoteOracle) (model : Co
         simp only [hmm, lookupValue]
         cases m.packed <;> simp
 
-theorem read_verifier (o : DenoteOracle) (t : DenoteState) (safe : String) (role : Nat) :
-    evalExpr o fields t (.structMember2 "_keys" (.localVar safe) (.literal role) "verifier") =
-      some (storedVerifier o t.world (lookupValue t.bindings safe) (wordNormalize role)) :=
-  evalExpr_structMember2_local_literal o pqsafe.model t "_keys" safe "verifier" role
+theorem read_threshold (o : DenoteOracle) (t : DenoteState) (safe : String) :
+    evalExpr o fields t (.structMember "threshold" (.localVar safe) "__solidity_value") =
+      some (storedThreshold o t.world (lookupValue t.bindings safe)) :=
+  evalExpr_structMember_local o pqsafe.model t "threshold" safe "__solidity_value"
     ⟨by decide, by decide⟩
+
+theorem evalExpr_eq (o : DenoteOracle) (fs : List Field) (s : DenoteState) (a b : Expr) :
+    evalExpr o fs s (.eq a b) =
+      (evalExpr o fs s a).bind fun lhs =>
+        (evalExpr o fs s b).bind fun rhs => some (boolWord (decide (lhs = rhs))) := by
+  simp only [evalExpr, bind, Option.bind, pure]
+
+theorem evalExpr_lt (o : DenoteOracle) (fs : List Field) (s : DenoteState) (a b : Expr) :
+    evalExpr o fs s (.lt a b) =
+      (evalExpr o fs s a).bind fun lhs =>
+        (evalExpr o fs s b).bind fun rhs => some (boolWord (decide (lhs < rhs))) := by
+  simp only [evalExpr, bind, Option.bind, pure]
 
 /-- `if (flag) revert Error();` reverts when `flag` is set. -/
 theorem fails_of_guard (o : DenoteOracle) (fs : List Field) (t : DenoteState)
@@ -142,21 +136,19 @@ theorem expired_fails (o : DenoteOracle) (s : DenoteState) (pre mid rest : List 
 
 /-! ## `NotConfigured` -/
 
-/-- `address verifier = key.verifier; if (verifier == address(0)) revert NotConfigured();` -/
-def configuredCode (safe flag : String) (role : Nat) : List Stmt :=
-  [.letVar "verifier" (.structMember2 "_keys" (.localVar safe) (.literal role) "verifier"),
-    .letVar flag (.eq (.bitAnd (.localVar "verifier") (.literal addressMask)) (.literal 0)),
+/-- `if (threshold[safe] == 0) revert NotConfigured();` -/
+def configuredCode (safe flag : String) : List Stmt :=
+  [.letVar flag (.eq (.structMember "threshold" (.localVar safe) "__solidity_value") (.literal 0)),
     .ite (.localVar flag) [.requireError (.literal 0) "NotConfigured" []] []]
 
-/-- A body that reads the Safe from calldata, runs quiet code, then loads the
-verifier of `role`: it reverts when the Safe has no verifier for that role. -/
+/-- A body that reads the Safe from calldata, runs quiet code, then checks the
+threshold: it reverts when the Safe has no threshold. -/
 theorem unconfigured_fails (o : DenoteOracle) (s : DenoteState) (pre mid rest : List Stmt)
-    (safe flag : String) (role : Nat) (hrole : wordNormalize role = role)
-    (hpre : quietList [] pre = true) (hmid : quietList [safe] mid = true)
-    (hnone : storedVerifier o s.world (calldataWord s 4) role = 0) :
+    (safe flag : String) (hpre : quietList [] pre = true) (hmid : quietList [safe] mid = true)
+    (hnone : storedThreshold o s.world (calldataWord s 4) = 0) :
     Fails (execStmtList o fields s
       (pre ++ (.letVar safe (.calldataload (.literal 4)) ::
-        (mid ++ (configuredCode safe flag role ++ rest))))) := by
+        (mid ++ (configuredCode safe flag ++ rest))))) := by
   apply fails_after_quiet o fields s [] _ _ hpre
   intro t1 q1
   apply fails_after_let
@@ -169,96 +161,98 @@ theorem unconfigured_fails (o : DenoteOracle) (s : DenoteState) (pre mid rest : 
     exact lookup_bind_same _ _ _
   have hworld : MemoryOnly s.world t2.world := q1.world.trans q2.world
   apply fails_after_let
-  intro verifier hverifier
-  rw [read_verifier, hsafe, hrole, storedVerifier_memoryOnly o hworld, hnone] at hverifier
-  cases hverifier
-  apply fails_after_let
   intro unset hunset
   apply fails_of_guard
-  simp [evalExpr, lookup_bind_same, boolWord] at hunset
-  simp [lookup_bind_same, ← hunset]
-  decide
-
-/-! ## `ForbiddenTarget` -/
-
-/-- `if (to == safe || to == address(this)) revert ForbiddenTarget();` -/
-def targetCode : List Stmt :=
-  [.letVar "_verity_slice_tmp_12"
-      (.eq (.bitAnd (.localVar "_verity_slice_tmp_9") (.literal addressMask))
-        (.bitAnd (.localVar "_verity_slice_tmp_8") (.literal addressMask))),
-    .letVar "_verity_slice_tmp_13" (.localVar "_verity_slice_tmp_12"),
-    .ite (.localVar "_verity_slice_tmp_12") []
-      [.assignVar "_verity_slice_tmp_13"
-        (.eq (.bitAnd (.localVar "_verity_slice_tmp_9") (.literal addressMask))
-          (.bitAnd .contractAddress (.literal addressMask)))],
-    .letVar "_verity_slice_tmp_14" (.localVar "_verity_slice_tmp_13"),
-    .ite (.localVar "_verity_slice_tmp_14")
-      [.requireError (.literal 0) "ForbiddenTarget" []] []]
-
-/-- The target check reverts when `to` is the Safe or the module. -/
-theorem target_fails (o : DenoteOracle) (t : DenoteState) (rest : List Stmt)
-    (h : addressBits (lookupValue t.bindings "_verity_slice_tmp_9") =
-          addressBits (lookupValue t.bindings "_verity_slice_tmp_8") ∨
-        addressBits (lookupValue t.bindings "_verity_slice_tmp_9") =
-          addressBits t.world.thisAddress.val) :
-    Fails (execStmtList o fields t (targetCode ++ rest)) := by
-  unfold addressBits at h
+  rw [evalExpr_eq, read_threshold, hsafe, storedThreshold_memoryOnly o hworld, hnone] at hunset
   have hz : wordNormalize 0 = 0 := by decide
-  by_cases hsafe :
-      ((Uint256.ofNat (lookupValue t.bindings "_verity_slice_tmp_9")).and
-          (Uint256.ofNat (wordNormalize addressMask))).val =
-        ((Uint256.ofNat (lookupValue t.bindings "_verity_slice_tmp_8")).and
-          (Uint256.ofNat (wordNormalize addressMask))).val
-  · simp [targetCode, execStmtList, execStmt, evalExpr, evalExprList, lookup_bind_same,
-      lookup_bind_other, boolWord, hsafe]
-    cases customErrorBytes o t.errors "ForbiddenTarget" [] <;> simp [Fails, hz]
-  · have hthis := h.resolve_left hsafe
-    rw [hthis] at hsafe
-    simp [targetCode, execStmtList, execStmt, evalExpr, evalExprList, lookup_bind_same,
-      lookup_bind_other, boolWord, hsafe, hthis]
-    cases customErrorBytes o t.errors "ForbiddenTarget" [] <;> simp [Fails, hz]
+  simp [evalExpr, boolWord, hz] at hunset
+  simp [lookup_bind_same, ← hunset]
 
-/-- A body that reads `safe` and `to` from calldata, runs quiet code, then
-checks the target: it reverts when `to` is the Safe or the module. -/
-theorem forbidden_target_fails (o : DenoteOracle) (s : DenoteState)
-    (pre mid tail rest : List Stmt) (hpre : quietList [] pre = true)
-    (hmid : quietList ["_verity_slice_tmp_8"] mid = true)
-    (htail : quietList ["_verity_slice_tmp_8", "_verity_slice_tmp_9"] tail = true)
-    (h : addressBits (calldataWord s 36) = addressBits (calldataWord s 4) ∨
-        addressBits (calldataWord s 36) = addressBits s.world.thisAddress.val) :
-    Fails (execStmtList o fields s
-      (pre ++ (.letVar "_verity_slice_tmp_8" (.calldataload (.literal 4)) ::
-        (mid ++ (.letVar "_verity_slice_tmp_9" (.calldataload (.literal 36)) ::
-          (tail ++ (targetCode ++ rest))))))) := by
-  apply fails_after_quiet o fields s [] _ _ hpre
+/-! ## `InvalidSignature` -/
+
+/-- `if (!verifier.verify(...)) revert InvalidSignature();`, after the call. -/
+def rejectedCode (result flag : String) : List Stmt :=
+  [.letVar flag (.logicalNot (.localVar result)),
+    .ite (.localVar flag) [.requireError (.literal 0) "InvalidSignature" []] []]
+
+theorem rejected_fails (o : DenoteOracle) (t : DenoteState) (result flag : String)
+    (rest : List Stmt) (h : lookupValue t.bindings result = 0) :
+    Fails (execStmtList o fields t (rejectedCode result flag ++ rest)) := by
+  apply fails_after_let
+  intro rejected hrejected
+  apply fails_of_guard
+  simp [evalExpr, h, boolWord] at hrejected
+  simp [lookup_bind_same, ← hrejected]
+
+/-- Checking one signature: quiet code, `verifier.codehash`, quiet code, the
+static call to `verifier.verify`, and the check of its result. It reverts when
+the environment never approves. -/
+theorem signature_check_fails (o : DenoteOracle) (t : DenoteState)
+    (pre mid rest : List Stmt) (hashModule callModule : Compiler.ECM.ExternalCallModule)
+    (hashArgs callArgs : List Expr) (hash result flag : String) (selector : Nat)
+    (hpre : quietList [] pre = true) (hmid : quietList [] mid = true)
+    (hhash : hashModule.byteTransport = some (.extCodeHash hash))
+    (hcall : callModule.byteTransport = some (.staticBytesBool result selector))
+    (hnever : NeverApproves t.byteCallAdversary) :
+    Fails (execStmtList o fields t
+      (pre ++ (.ecm hashModule hashArgs ::
+        (mid ++ (.ecm callModule callArgs :: (rejectedCode result flag ++ rest)))))) := by
+  apply fails_after_quiet o fields t [] _ _ hpre
   intro t1 q1
-  apply fails_after_let
-  intro safe hsafe
-  have esafe := read_argument o fields q1 4 safe (by decide) hsafe
-  apply fails_after_quiet o fields _ ["_verity_slice_tmp_8"] _ _ hmid
-  intro t2 q2
-  apply fails_after_let
-  intro to hto
-  have q12 : Quiet [] s t2 := by
-    obtain ⟨w, b, rfl, hw, -⟩ := q2
-    obtain ⟨w', b', rfl, hw', -⟩ := q1
-    exact ⟨w, b, rfl, hw'.trans hw, fun _ hk => by simp at hk⟩
-  have eto := read_argument o fields q12 36 to (by decide) hto
-  apply fails_after_quiet o fields _ ["_verity_slice_tmp_8", "_verity_slice_tmp_9"] _ _ htail
+  apply fails_after_codehash o fields t1 hashModule hash hashArgs _ hhash
+  intro t2 h2
+  apply fails_after_quiet o fields t2 [] _ _ hmid
   intro t3 q3
-  apply target_fails
-  have l9 : lookupValue t3.bindings "_verity_slice_tmp_9" = calldataWord s 36 := by
-    rw [q3.lookup (by simp), eto]
-    exact lookup_bind_same _ _ _
-  have l8 : lookupValue t3.bindings "_verity_slice_tmp_8" = calldataWord s 4 := by
-    rw [q3.lookup (by simp)]
-    show lookupValue (bindValue t2.bindings _ _) _ = _
-    rw [lookup_bind_other _ _ _ _ (by decide), q2.lookup (by simp), esafe]
-    exact lookup_bind_same _ _ _
-  have lthis : t3.world.thisAddress = s.world.thisAddress := by
-    rw [q3.world.thisAddress]
-    exact q12.world.thisAddress
-  rw [l9, l8, lthis]
-  exact h
+  have hnever3 : NeverApproves t3.byteCallAdversary := by
+    rw [q3.adversary, h2, q1.adversary]
+    exact hnever
+  apply fails_after_static o fields t3 callModule result selector callArgs _ hcall hnever3
+  intro t4 h4
+  exact rejected_fails o t4 result flag rest h4
+
+/-- One turn of the signature loop: quiet decoding, then the signature check
+when the entry is not empty. When the environment never approves it reverts or
+leaves the locals in `keys` alone. -/
+theorem signature_turn_quiet (o : DenoteOracle) (keys : List String) (pre check : List Stmt)
+    (present : String) (hpre : quietList keys pre = true)
+    (hcheck : ∀ t, NeverApproves t.byteCallAdversary → Fails (execStmtList o fields t check))
+    (st : DenoteState) (hst : NeverApproves st.byteCallAdversary) :
+    QuietOutcome keys st
+      (execStmtList o fields st (pre ++ [.ite (.localVar present) check []])) := by
+  rw [exec_append]
+  have hq := list_quiet o fields st pre keys hpre
+  cases he : execStmtList o fields st pre with
+  | «continue» t =>
+    rw [he] at hq
+    simp only [exec_singleton, execStmt, evalExpr]
+    split
+    · exact QuietOutcome.of_fails (hcheck t (by rw [hq.adversary]; exact hst))
+    · simpa [execStmtList, QuietOutcome] using hq
+  | stop t => rw [he] at hq; exact hq.elim
+  | «return» v t => rw [he] at hq; exact hq.elim
+  | revert => trivial
+  | revertWithData data => trivial
+
+/-! ## `BelowThreshold` -/
+
+/-- `if (approvals < threshold[safe]) revert BelowThreshold();` -/
+def belowCode (safe flag : String) : List Stmt :=
+  [.letVar flag
+      (.lt (.localVar "approvals") (.structMember "threshold" (.localVar safe) "__solidity_value")),
+    .ite (.localVar flag) [.requireError (.literal 0) "BelowThreshold" []] []]
+
+/-- With no approvals and a threshold, the threshold check reverts. -/
+theorem below_fails (o : DenoteOracle) (t : DenoteState) (safe flag : String) (rest : List Stmt)
+    (hnone : lookupValue t.bindings "approvals" = 0)
+    (hthreshold : storedThreshold o t.world (lookupValue t.bindings safe) ≠ 0) :
+    Fails (execStmtList o fields t (belowCode safe flag ++ rest)) := by
+  apply fails_after_let
+  intro below hbelow
+  apply fails_of_guard
+  have hpos : 0 < storedThreshold o t.world (lookupValue t.bindings safe) :=
+    Nat.pos_of_ne_zero hthreshold
+  rw [evalExpr_lt, read_threshold] at hbelow
+  simp [evalExpr, hnone, boolWord, hpos] at hbelow
+  simp [lookup_bind_same, ← hbelow]
 
 end PQSafe

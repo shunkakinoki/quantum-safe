@@ -78,6 +78,11 @@ theorem Quiet.errors {keys : List String} {s t : DenoteState} (h : Quiet keys s 
   obtain ⟨w, b, rfl, -, -⟩ := h
   rfl
 
+theorem Quiet.adversary {keys : List String} {s t : DenoteState} (h : Quiet keys s t) :
+    t.byteCallAdversary = s.byteCallAdversary := by
+  obtain ⟨w, b, rfl, -, -⟩ := h
+  rfl
+
 theorem MemoryOnly.calldata {a b : Verity.ContractState} (h : MemoryOnly a b) :
     b.calldata = a.calldata := by
   obtain ⟨m, bm, rfl⟩ := h
@@ -147,6 +152,45 @@ theorem loop_quiet (keys : List String) (name : String) (hname : keys.contains n
     | «return» value next => rw [he] at hbody; exact hbody.elim
     | revert => trivial
     | revertWithData data => trivial
+
+/-- A bounded loop whose body is quiet from every state where `P` holds, when
+quiet steps keep `P`. -/
+theorem loop_quiet_of (P : DenoteState → Prop) (keys : List String) (name : String)
+    (hname : keys.contains name = false)
+    (hP : ∀ s t, P s → Quiet keys s t → P t)
+    (run : DenoteState → StmtOutcome) (hrun : ∀ st, P st → QuietOutcome keys st (run st))
+    (remaining index : Nat) (s : DenoteState) (hs : P s) :
+    QuietOutcome keys s (execForEachLoop name run s index remaining) := by
+  induction remaining generalizing index s with
+  | zero => simpa [execForEachLoop, QuietOutcome] using Quiet.refl keys s
+  | succ remaining ih =>
+    have hbind := Quiet.bind keys s name (wordNormalize index) hname
+    have hloop := hP _ _ hs hbind
+    have hbody := hrun _ hloop
+    simp only [execForEachLoop]
+    cases he : run { s with bindings := bindValue s.bindings name (wordNormalize index) } with
+    | «continue» next =>
+      rw [he] at hbody
+      exact QuietOutcome.after (hbind.trans hbody) (ih (index + 1) next (hP _ _ hloop hbody))
+    | stop next => rw [he] at hbody; exact hbody.elim
+    | «return» value next => rw [he] at hbody; exact hbody.elim
+    | revert => trivial
+    | revertWithData data => trivial
+
+/-- The `for` statement over such a body. -/
+theorem forEach_quiet_of (o : DenoteOracle) (fs : List Field) (s : DenoteState)
+    (P : DenoteState → Prop) (keys : List String) (name : String) (count : Expr)
+    (body : List Stmt) (hname : keys.contains name = false)
+    (hP : ∀ s t, P s → Quiet keys s t → P t) (hs : P s)
+    (hbody : ∀ st, P st → QuietOutcome keys st (execStmtList o fs st body)) :
+    QuietOutcome keys s (execStmt o fs s (.forEach name count body)) := by
+  cases hc : evalExpr o fs s count with
+  | none => simp [execStmt, hc, QuietOutcome]
+  | some bound =>
+    simp only [execStmt, hc]
+    have hbind := Quiet.bind keys s name (wordNormalize 0) hname
+    exact QuietOutcome.after hbind
+      (loop_quiet_of P keys name hname hP _ hbody _ _ _ (hP _ _ hs hbind))
 
 mutual
  theorem stmt_quiet (o : DenoteOracle) (fs : List Field) (s : DenoteState)
@@ -221,6 +265,24 @@ end
 /-- The execution reverted. -/
 def Fails (out : StmtOutcome) : Prop :=
   out = .revert ∨ ∃ data, out = .revertWithData data
+
+theorem QuietOutcome.of_fails {keys : List String} {s : DenoteState} {out : StmtOutcome}
+    (h : Fails out) : QuietOutcome keys s out := by
+  rcases h with rfl | ⟨data, rfl⟩ <;> trivial
+
+/-- A quiet statement followed by code that fails from every state it can reach. -/
+theorem fails_after_stmt (o : DenoteOracle) (fs : List Field) (s : DenoteState)
+    (keys : List String) (stmt : Stmt) (rest : List Stmt)
+    (hq : QuietOutcome keys s (execStmt o fs s stmt))
+    (h : ∀ t, Quiet keys s t → Fails (execStmtList o fs t rest)) :
+    Fails (execStmtList o fs s (stmt :: rest)) := by
+  simp only [execStmtList]
+  cases he : execStmt o fs s stmt with
+  | «continue» t => rw [he] at hq; exact h t hq
+  | stop t => rw [he] at hq; exact hq.elim
+  | «return» v t => rw [he] at hq; exact hq.elim
+  | revert => exact .inl rfl
+  | revertWithData data => exact .inr ⟨data, rfl⟩
 
 /-- Quiet code followed by code that fails from every state it can reach. -/
 theorem fails_after_quiet (o : DenoteOracle) (fs : List Field) (s : DenoteState)

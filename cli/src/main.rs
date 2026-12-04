@@ -1,9 +1,10 @@
 //! pqsafe: keys and signatures for the PQSafeModule.
 //!
-//! Two schemes, one per role:
-//!   - ML-DSA-65 (FIPS 204): the daily signer. The only post-quantum signature
-//!     that Apple's Secure Enclave and Android Keystore hold non-exportably.
-//!   - SLH-DSA-SHA2-128s (FIPS 205): the recovery signer. Hash-based, kept cold.
+//! Two schemes. The module treats signers of either as equal:
+//!   - ML-DSA-65 (FIPS 204). The only post-quantum signature that Apple's
+//!     Secure Enclave and Android Keystore hold non-exportably.
+//!   - SLH-DSA-SHA2-128s (FIPS 205). Hash-based and slow to sign, so it suits
+//!     a key kept offline.
 
 mod bench;
 mod dev;
@@ -19,9 +20,9 @@ use std::path::PathBuf;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Scheme {
-    /// ML-DSA-65 (daily signer)
+    /// ML-DSA-65
     Mldsa65,
-    /// SLH-DSA-SHA2-128s (recovery signer)
+    /// SLH-DSA-SHA2-128s
     Slhdsa128s,
 }
 

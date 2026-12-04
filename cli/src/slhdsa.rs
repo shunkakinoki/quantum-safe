@@ -1,5 +1,5 @@
 //! SLH-DSA-SHA2-128s (FIPS 205) software signer, via the RustCrypto `slh-dsa`
-//! crate. Intended as the cold recovery key.
+//! crate. Slow to sign, so it suits a key kept offline.
 
 use anyhow::{anyhow, Result};
 use slh_dsa::signature::{Signer, Verifier};

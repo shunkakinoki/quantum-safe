@@ -33,13 +33,9 @@ from pathlib import Path
 
 text = Path("out/axioms.txt").read_text()
 expected = {
-    "PQSafe.execute_target",
     "PQSafe.execute_deadline",
-    "PQSafe.rotateKey_deadline",
-    "PQSafe.executeRecovery_deadline",
     "PQSafe.execute_configured",
-    "PQSafe.rotateKey_configured",
-    "PQSafe.executeRecovery_configured",
+    "PQSafe.execute_needs_approval",
     "pqsafe.covered",
 }
 standard = {"propext", "Classical.choice", "Quot.sound"}

@@ -9,9 +9,11 @@ Forge 1.7.1, solc 0.8.30, optimizer at 200 runs, default pipeline (`via_ir = fal
 | Benchmark | Execution gas | What it measures |
 | --- | --- | --- |
 | `mldsa65_verify` | 4,313,067 | One call to `MLDSA65Verifier.verify` |
-| `module_execute_mldsa65` | 4,416,832 | `PQSafeModule.execute` through a real Safe 1.5.0, daily key |
 | `slhdsa128s_verify` | 913,565 | One call to `SlhDsaSha2_128sVerifier.verify` |
-| `module_rotate_key_slhdsa128s` | 995,819 | `PQSafeModule.rotateKey`, recovery key |
+| `module_execute_mldsa65` | 4,421,118 | `PQSafeModule.execute` through a real Safe 1.5.0, one ML-DSA-65 signature (1-of-2) |
+| `module_execute_slhdsa128s` | 1,039,269 | The same with one SLH-DSA signature (1-of-2) |
+| `module_execute_2of2` | 5,256,237 | The same with one signature of each scheme (2-of-2) |
+| `module_execute_3of3_mldsa65` | 13,010,333 | The same with three ML-DSA-65 signatures (3-of-3) |
 | `mldsa65_store_key` | 5,634,284 | Storing one expanded ML-DSA-65 key (two `CodeStore.write` calls) |
 | `keccak_f1600_permutation` | 94,642 | One Keccak-f[1600] permutation in `Keccak1600` |
 
@@ -19,11 +21,13 @@ These are execution gas, measured inside the EVM. A whole transaction also pays 
 
 | Transaction | Calldata | Whole transaction, approx. |
 | --- | --- | --- |
-| `execute` (ML-DSA-65 signature, 3,309 bytes) | about 0.07M | 4.49M |
-| `rotateKey` (SLH-DSA signature, 7,856 bytes) | about 0.14M | 1.14M |
+| `execute`, one ML-DSA-65 signature (3,309 bytes) | about 0.06M | 4.50M |
+| `execute`, one SLH-DSA signature (7,856 bytes) | about 0.13M | 1.19M |
+| `execute`, one signature of each scheme | about 0.18M | 5.46M |
+| `execute`, three ML-DSA-65 signatures | about 0.16M | 13.2M |
 | Store a key (27,712 bytes, two transactions) | about 0.49M | 6.12M |
 
-All fit under the 16.7M per-transaction cap of EIP-7825.
+All fit under the 16.7M per-transaction cap of EIP-7825. Three ML-DSA-65 signatures are the most one `execute` can carry: a fourth would need about 17.5M by estimate. A threshold that needs more than that cannot be met with this verifier.
 
 ## Gas, compiled with Solar
 
@@ -59,11 +63,13 @@ Cost = whole-transaction gas x gas price x ETH price, with ETH at $1,580. Gas pr
 
 | Transaction | L1 quiet (0.1 gwei) | L1 typical (0.5 gwei) | L1 busy (4 gwei) | Arbitrum (0.02 gwei) | Base (0.006 gwei) |
 | --- | --- | --- | --- | --- | --- |
-| `execute`, daily key | $0.71 | $3.55 | $28 | $0.14 | $0.04 |
-| `rotateKey`, recovery key | $0.18 | $0.90 | $7.20 | $0.04 | $0.01 |
+| `execute`, one ML-DSA-65 signature | $0.71 | $3.55 | $28 | $0.14 | $0.04 |
+| `execute`, one SLH-DSA signature | $0.19 | $0.94 | $7.50 | $0.04 | $0.01 |
+| `execute`, one of each (2-of-2) | $0.86 | $4.31 | $35 | $0.17 | $0.05 |
+| `execute`, three ML-DSA-65 signatures | $2.08 | $10 | $83 | $0.42 | $0.13 |
 | Store a key, once | $0.97 | $4.83 | $39 | $0.19 | $0.06 |
 
-In ETH, a daily `execute` is about 0.00045, 0.0022 and 0.018 on L1 at those three gas prices, 0.00009 on Arbitrum and 0.00003 on Base.
+In ETH, an `execute` with one ML-DSA-65 signature is about 0.00045, 0.0022 and 0.018 on L1 at those three gas prices, 0.00009 on Arbitrum and 0.00003 on Base.
 
 The L2 columns cover L2 execution only. Rollups also charge for posting the transaction's bytes to L1, which is not included and has not been measured here.
 

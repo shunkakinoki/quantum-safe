@@ -24,7 +24,7 @@ fn digest(i: u32) -> [u8; 32] {
 }
 
 pub fn run() -> Result<()> {
-    println!("ML-DSA-65 (daily key)");
+    println!("ML-DSA-65");
     let n = 50;
     row("  keygen", n, time(n, |i| mldsa::SoftwareMlDsa65::from_seed(&digest(i)))?);
     let key = mldsa::SoftwareMlDsa65::from_seed(&[7; 32])?;
@@ -37,7 +37,7 @@ pub fn run() -> Result<()> {
     row("  verify (reference)", n, time(n, |_| Ok(mldsa::verify_expanded(&expanded, &digest(0), &sig)))?);
     println!("  sizes: public key {} B, signature {} B, on-chain key {} B", pk.len(), sig.len(), expanded.a.len() + expanded.t.len());
 
-    println!("SLH-DSA-SHA2-128s (recovery key)");
+    println!("SLH-DSA-SHA2-128s");
     let n = 3;
     let seed = |i: u32| [i as u8 + 1; slhdsa::SEED_LEN];
     row("  keygen", n, time(n, |i| slhdsa::SoftwareSlhDsa::from_seed(&seed(i)))?);

@@ -4,12 +4,11 @@
 //! were written without access to a macOS toolchain. Expect to fix build errors
 //! before first use, and check the produced signatures with `pqsafe verify`.
 //!
-//! Design: the ML-DSA-65 daily key is generated inside the enclave and never
+//! Design: the ML-DSA-65 key is generated inside the enclave and never
 //! exported. What is stored on disk is CryptoKit's `dataRepresentation`, an
 //! opaque handle only this device's enclave can use.
 //!
-//! The SLH-DSA recovery key is not handled here: the enclave cannot run
-//! SLH-DSA, and a recovery key belongs offline anyway.
+//! SLH-DSA keys are not handled here: the enclave cannot run SLH-DSA.
 
 use anyhow::Result;
 use clap::Subcommand;
