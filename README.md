@@ -15,6 +15,7 @@ Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wall
 
 | Path | What it is |
 | --- | --- |
+| `contracts/` | Foundry project. |
 | `contracts/src/PQSafeModule.sol` | The Safe module: daily `execute`, recovery `rotateKey` and `executeRecovery`. |
 | `contracts/src/IPQVerifier.sol` | The verifier interface. Each key names its verifier, so schemes are pluggable. |
 | `contracts/src/verifiers/MLDSA65Verifier.sol` | ML-DSA-65 verifier written for this repo. |
@@ -23,6 +24,7 @@ Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wall
 | `contracts/src/verifiers/vendor/` | SLH-DSA-SHA2-128s verifier, vendored from [src-company/multisig](https://github.com/src-company/multisig) (MIT). |
 | `cli/` | `pqsafe`, a Rust CLI: keygen, key expansion, signing, off-chain verification, test vectors. |
 | `cli/swift/`, `cli/src/enclave.rs` | Secure Enclave backend. **Draft: never compiled or run.** |
+| `tools/` | Generators for the Keccak library, the NTT constants and the noble test vectors. |
 
 ## How it works
 
@@ -31,7 +33,7 @@ Background research is in [docs/pq-smart-wallet-landscape.md](docs/pq-smart-wall
 3. The daily key can only make plain calls, and never to the Safe or the module, so it cannot change owners, modules or keys.
 4. The recovery key can replace either key (`rotateKey`) or run any call from the Safe (`executeRecovery`).
 
-Enabling the module does not remove the Safe's ECDSA owners. The Safe is only quantum-safe once those owners can no longer sign; the module does not do that for you.
+Enabling the module does not remove the Safe's ECDSA owners. The Safe is only quantum-safe once those owners can no longer sign. The module does not do that for you; `test_RecoveryKeyCanRemoveTheEcdsaOwner` shows one way, using the recovery key.
 
 ### ML-DSA-65 public keys on-chain
 
@@ -39,42 +41,46 @@ Expanding a standard 1952-byte key on every call would cost about 165 Keccak per
 
 The verifier cannot check that the stored blobs match a given standard key. Whoever configures a key must run the expansion themselves.
 
-## Measured gas
-
-Measured on the ethereumjs VM (Osaka rules), solc 0.8.39 with the optimizer at 200 runs.
-
-| Operation | Gas |
-| --- | --- |
-| ML-DSA-65 verification (execution only) | about 4.30M |
-| `execute` with an ML-DSA-65 signature (whole transaction) | about 4.48M |
-| SLH-DSA-SHA2-128s verification (execution only) | about 0.90M |
-| `rotateKey` with an SLH-DSA signature (whole transaction) | about 1.1M |
-| Storing an expanded ML-DSA-65 key (once per key) | about 6.1M |
-
-All of these fit under the 16.7M per-transaction cap of EIP-7825. The ML-DSA verifier favours clarity over gas. By my estimate, not a profile, about 40% of its cost is the 12 number-theoretic transforms and 20% is Keccak (measured at about 95k gas per permutation). Compile with the default pipeline; `viaIR` makes it more expensive.
-
 ## Build and test
 
+Needs [Foundry](https://getfoundry.sh) and Rust.
+
 ```sh
-# CLI
+git clone --recurse-submodules https://github.com/shunkakinoki/quantum-safe
+cd quantum-safe
+
+# The contract tests call this binary through vm.ffi, so build it first.
 cd cli
 cargo test --release
 cargo build --release
 
-# Contracts (needs the CLI binary for the end-to-end tests)
 cd ../contracts
-npm install
-npm test
+forge test
 ```
 
-The contract tests compile with solc-js and run on the ethereumjs VM, so they need no network access. They take a few minutes.
+`ffi = true` is set in `foundry.toml`: the tests run `../cli/target/release/pqsafe` to derive keys and sign digests. The verifier tests also read fixed vectors from `test/vectors/`.
 
 To regenerate generated files:
 
 ```sh
 python3 tools/gen_keccak.py > contracts/src/lib/Keccak1600.sol
 cli/target/release/pqsafe vectors --out contracts/test/vectors
+(cd tools/noble-vectors && npm install && npm run generate)
 ```
+
+## Measured gas
+
+From `forge test -vv` with solc 0.8.30, optimizer at 200 runs, default pipeline. These are execution gas; a whole transaction adds calldata, about 0.07M for an ML-DSA signature and 0.15M for an SLH-DSA one.
+
+| Operation | Execution gas |
+| --- | --- |
+| ML-DSA-65 verification | about 4.31M |
+| `execute` with an ML-DSA-65 signature, through a real Safe | about 4.42M |
+| SLH-DSA-SHA2-128s verification | about 0.91M |
+| `rotateKey` with an SLH-DSA signature | about 1.00M |
+| Storing an expanded ML-DSA-65 key (once per key) | about 6.1M |
+
+All of these fit under the 16.7M per-transaction cap of EIP-7825. The ML-DSA verifier favours clarity over gas. By my estimate, not a profile, about 40% of its cost is the 12 number-theoretic transforms and 20% is Keccak (measured at about 95k gas per permutation). Keep `via_ir` off; it makes the verifier more expensive.
 
 ## CLI
 
@@ -90,16 +96,15 @@ Software key files are for development. The intended daily signer is the Secure 
 
 ## What is tested
 
-- The Keccak permutation against the EVM's `KECCAK256` opcode, and SHAKE256 against Node's implementation.
-- Both verifiers against signatures from RustCrypto and from `@noble/post-quantum`, including hedged ML-DSA signatures, plus tampered and malformed inputs.
+- The Keccak permutation against the EVM's `KECCAK256` opcode (fuzzed), and SHAKE256 against Python's `hashlib`.
+- Both verifiers against signatures from RustCrypto and from `@noble/post-quantum`, including a hedged ML-DSA signature, plus fuzzed byte changes, malformed inputs and non-canonical hint encodings.
 - The Rust reference of the on-chain ML-DSA algorithm against RustCrypto signatures.
-- The module end to end: execution, replay, deadlines, role separation, key rotation, deconfiguration.
+- The module end to end against the real Safe 1.5.0 contracts: execution, replay, deadlines, role separation, key rotation, removing the ECDSA owner, deconfiguration, changed and delegated verifiers.
 
 ## Not done yet
 
 - **No audit.** The ML-DSA-65 verifier is new code and has not been checked against the NIST ACVP vectors.
 - **Secure Enclave backend is untested.** It needs a Mac to build and to confirm that enclave signatures verify on-chain.
-- **Tested against a mock Safe**, not the real Safe contracts, and not built with Foundry or Hardhat.
 - **No leanSPHINCS verifier.** The interface allows adding one when the specification settles.
 - **Gas.** The ML-DSA verifier is unoptimised. A precompile (EIP-8051 or EIP-8355) would replace it.
-- **No deployment scripts or lockdown helper** for removing the ECDSA owners.
+- **No deployment scripts.**

@@ -107,7 +107,10 @@ contract MLDSA65Verifier is IPQVerifier {
         uint256 aWord = uint256(bytes32(publicKey[0:32]));
         uint256 tWord = uint256(bytes32(publicKey[32:64]));
         if ((aWord | tWord) >> 160 != 0) return (false, 0, 0);
+        // The casts cannot truncate: both words were just checked to fit in 160 bits.
+        // forge-lint: disable-next-line(unsafe-typecast)
         address aStore = address(uint160(aWord));
+        // forge-lint: disable-next-line(unsafe-typecast)
         address tStore = address(uint160(tWord));
         if (aStore.code.length != A_STORE_BYTES + 1 || tStore.code.length != T_STORE_BYTES + 1) return (false, 0, 0);
         // One spare word each: coefficients are read with 32-byte loads.
@@ -141,6 +144,8 @@ contract MLDSA65Verifier is IPQVerifier {
                     uint256 position = uint8(sig[HINT_OFFSET + index]);
                     // Positions within a row must be strictly increasing.
                     if (index > first && uint8(sig[HINT_OFFSET + index - 1]) >= position) return (false, hints);
+                    // Sets bit `position` (0 to 255) of the map.
+                    // forge-lint: disable-next-line(incorrect-shift)
                     map |= 1 << position;
                     ++index;
                 }
@@ -234,7 +239,10 @@ contract MLDSA65Verifier is IPQVerifier {
                 for { let start := p } lt(start, add(p, 8192)) { start := add(start, shl(1, step)) } {
                     m := add(m, 1)
                     let z := shr(224, mload(add(zetas, shl(2, m))))
-                    for { let a := start let aEnd := add(start, step) } lt(a, aEnd) { a := add(a, 32) } {
+                    for {
+                        let a := start
+                        let aEnd := add(start, step)
+                    } lt(a, aEnd) { a := add(a, 32) } {
                         let b := add(a, step)
                         let t := mulmod(z, mload(b), Q)
                         let u := mload(a)
@@ -256,7 +264,10 @@ contract MLDSA65Verifier is IPQVerifier {
                 for { let start := p } lt(start, add(p, 8192)) { start := add(start, shl(1, step)) } {
                     m := sub(m, 1)
                     let z := sub(Q, shr(224, mload(add(zetas, shl(2, m)))))
-                    for { let a := start let aEnd := add(start, step) } lt(a, aEnd) { a := add(a, 32) } {
+                    for {
+                        let a := start
+                        let aEnd := add(start, step)
+                    } lt(a, aEnd) { a := add(a, 32) } {
                         let b := add(a, step)
                         let t := mload(a)
                         let u := mload(b)

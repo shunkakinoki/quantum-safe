@@ -1,0 +1,12 @@
+{
+  "name": "noble-vectors",
+  "private": true,
+  "type": "module",
+  "description": "Generates interoperability test vectors with @noble/post-quantum.",
+  "scripts": {
+    "generate": "node generate.mjs"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
+  }
+}

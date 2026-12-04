@@ -91,9 +91,8 @@ contract PQSafeModule {
     bytes32 public constant RECOVERY_EXECUTE_TYPEHASH = keccak256(
         "RecoveryExecute(address safe,address to,uint256 value,bytes data,uint8 operation,uint256 nonce,uint256 deadline)"
     );
-    bytes32 public constant ROTATE_KEY_TYPEHASH = keccak256(
-        "RotateKey(address safe,uint8 role,address verifier,bytes publicKey,uint256 nonce,uint256 deadline)"
-    );
+    bytes32 public constant ROTATE_KEY_TYPEHASH =
+        keccak256("RotateKey(address safe,uint8 role,address verifier,bytes publicKey,uint256 nonce,uint256 deadline)");
 
     mapping(address safe => mapping(Role role => Key)) private _keys;
     mapping(address safe => uint256) public nonces;
@@ -177,9 +176,10 @@ contract PQSafeModule {
     }
 
     function DOMAIN_SEPARATOR() public view returns (bytes32) {
-        return keccak256(
-            abi.encode(DOMAIN_TYPEHASH, keccak256("PQSafeModule"), keccak256("1"), block.chainid, address(this))
-        );
+        return
+            keccak256(
+                abi.encode(DOMAIN_TYPEHASH, keccak256("PQSafeModule"), keccak256("1"), block.chainid, address(this))
+            );
     }
 
     function getExecuteHash(
@@ -217,7 +217,13 @@ contract PQSafeModule {
         return _typed(
             keccak256(
                 abi.encode(
-                    ROTATE_KEY_TYPEHASH, safe, uint8(role), newKey.verifier, keccak256(newKey.publicKey), nonce, deadline
+                    ROTATE_KEY_TYPEHASH,
+                    safe,
+                    uint8(role),
+                    newKey.verifier,
+                    keccak256(newKey.publicKey),
+                    nonce,
+                    deadline
                 )
             )
         );
@@ -232,6 +238,8 @@ contract PQSafeModule {
     /// @dev Checks the deadline and the signature of `role`'s key over
     /// `digest`, then consumes the nonce the digest was built from.
     function _authorize(address safe, Role role, bytes32 digest, uint256 deadline, bytes calldata signature) private {
+        // A deadline only needs the block time to within its usual tolerance.
+        // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp > deadline) revert Expired();
         Key storage key = _keys[safe][role];
         address verifier = key.verifier;

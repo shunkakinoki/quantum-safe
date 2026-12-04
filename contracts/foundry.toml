@@ -1,0 +1,21 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.30"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+# The ML-DSA verifier is cheaper with the default pipeline than with via-IR.
+via_ir = false
+# Tests call the pqsafe CLI (../cli) for fresh keys and signatures.
+ffi = true
+fs_permissions = [{ access = "read", path = "test/vectors" }]
+
+[fuzz]
+runs = 16
+
+[fmt]
+# Vendored and generated files keep their own formatting.
+ignore = ["src/verifiers/vendor/*.sol", "src/lib/Keccak1600.sol"]
