@@ -29,7 +29,7 @@ To move an existing Safe onto post-quantum owners, see [docs/migration.md](docs/
 | `contracts/src/lib/CodeStore.sol` | Stores the expanded ML-DSA key as contract code. |
 | `contracts/src/verifiers/vendor/` | SLH-DSA-SHA2-128s verifier, vendored from [src-company/multisig](https://github.com/src-company/multisig) (MIT). |
 | `cli/` | `pqsafe`, a Rust CLI: keygen, key expansion, signing, off-chain verification, test vectors. |
-| `cli/swift/`, `cli/src/enclave.rs` | Secure Enclave backend. **Not yet run on a Mac:** `tools/enclave-check.sh` builds it and checks it. |
+| `cli/swift/`, `cli/src/enclave.rs` | Secure Enclave backend. `tools/enclave-check.sh` builds it and checks it on a Mac. |
 | `tools/` | Generators for the Keccak library, the NTT constants and the noble test vectors, `migrate-local.sh`, which runs a whole migration on a local chain, and `enclave-check.sh`, which checks the Secure Enclave backend on a Mac. |
 | `verity/` | Lean 4 proofs about `PQSafeSigner` and `PQSafeModule`, imported from the Solidity with [Verity](https://github.com/lfglabs-dev/verity). |
 
@@ -126,7 +126,7 @@ pqsafe verify --scheme mldsa65 --pubkey 0x... --digest 0x... --sig 0x...
 pqsafe bench                                           # timings on this machine
 ```
 
-Software key files are for development. The intended ML-DSA signer is the Secure Enclave (`pqsafe enclave ...`, macOS 26+, built with `--features secure-enclave`). It has not been run on a Mac yet: `tools/enclave-check.sh` builds it, makes a key in the enclave, and checks its signatures off-chain and in the contracts.
+Software key files are for development. The intended ML-DSA signer is the Secure Enclave (`pqsafe enclave ...`, macOS 26+, built with `--features secure-enclave`). `tools/enclave-check.sh` builds it, makes a key in the enclave, and checks its signatures off-chain and in the contracts. It has passed on macOS 27.2 (Apple silicon, Xcode SDK 27.2).
 
 ## What is tested
 
@@ -160,7 +160,7 @@ cd verity && ./check.sh    # needs Lean (elan) and python3
 - **No audit.** The ML-DSA-65 verifier is new code and has not been checked against the NIST ACVP vectors.
 - **Not tried against the Safe Transaction Service or the Safe web app**, and `PQSafeSigner` has not been run under a real Safe 1.3.0 or 1.4.1.
 - **Formal verification is partial.** See [verity/README.md](verity/README.md).
-- **Secure Enclave backend is untested.** Only its Rust half has been type-checked for macOS. The Swift half has never been compiled and no enclave signature has been verified. `tools/enclave-check.sh` does both on a Mac.
+- **Secure Enclave backend is lightly tested.** `tools/enclave-check.sh` has passed on one Mac (macOS 27.2): an enclave key signs, and its signatures verify off-chain and in the contracts. Touch ID keys (`--biometry`) have not been run.
 - **No leanSPHINCS verifier.** The interface allows adding one when the specification settles.
 - **Gas.** The ML-DSA verifier is unoptimised. A precompile would replace it; [docs/precompiles.md](docs/precompiles.md) lists the proposals (only EIP-8355 covers ML-DSA-65) and how this repo would adopt one.
 - **No deployment scripts.**
