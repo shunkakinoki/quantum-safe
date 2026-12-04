@@ -162,5 +162,5 @@ cd verity && ./check.sh    # needs Lean (elan) and python3
 - **Formal verification is partial.** See [verity/README.md](verity/README.md).
 - **Secure Enclave backend is untested.** It needs a Mac to build and to confirm that enclave signatures verify on-chain.
 - **No leanSPHINCS verifier.** The interface allows adding one when the specification settles.
-- **Gas.** The ML-DSA verifier is unoptimised. A precompile (EIP-8051 or EIP-8355) would replace it.
+- **Gas.** The ML-DSA verifier is unoptimised. A precompile would replace it; [docs/precompiles.md](docs/precompiles.md) lists the proposals (only EIP-8355 covers ML-DSA-65) and how this repo would adopt one.
 - **No deployment scripts.**
